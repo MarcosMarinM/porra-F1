@@ -249,5 +249,8 @@ MAZEPIN_OVERRIDES <- c(
   "Spanish Grand Prix|Carrera" = "HAM",
   "Azerbaijan Grand Prix|Carrera" = "STR",
   "Bahrain Grand Prix|Carrera" = "BOT",
-  "Singapore Grand Prix|Carrera" = "BOR"
+  "Singapore Grand Prix|Carrera" = "BOR",
+  "United States Grand Prix|Carrera" = "BEA",
+  "Mexico City Grand Prix|Carrera" = "STR",
+  "São Paulo Grand Prix|Carrera" = "STR"
 )
