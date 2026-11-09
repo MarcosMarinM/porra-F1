@@ -335,13 +335,14 @@ get_results_raw <- function(gp_name, session_name, year) {
   if (is.null(res) || nrow(res) == 0) return(NULL)
   if (!all(c("driver_number", "position") %in% names(res))) return(NULL)
 
-  full_res <- merge(res, d_map, by = "driver_number", all.x = TRUE, sort = FALSE)
-  full_res$position <- suppressWarnings(as.numeric(as.character(full_res$position)))
-  full_res <- full_res[!is.na(full_res$position), , drop = FALSE]
-  if (nrow(full_res) == 0) return(NULL)
-  full_res <- full_res[order(full_res$position), , drop = FALSE]
+  full_all <- merge(res, d_map, by = "driver_number", all.x = TRUE, sort = FALSE)
+  full_all$position <- suppressWarnings(as.numeric(as.character(full_all$position)))
 
-  top5_real <- full_res$name_acronym
+  classified <- full_all[!is.na(full_all$position), , drop = FALSE]
+  if (nrow(classified) == 0) return(NULL)
+  classified <- classified[order(classified$position), , drop = FALSE]
+  top5_real <- classified$name_acronym
+
   vr_val <- NA
   maz_val <- NA
 
@@ -358,20 +359,20 @@ get_results_raw <- function(gp_name, session_name, year) {
     }
 
     if (is.na(maz_val)) {
-      if ("dnf" %in% names(full_res)) {
-        dnf_flag <- full_res$dnf
+      if ("dnf" %in% names(full_all)) {
+        dnf_flag <- full_all$dnf
         if (is.character(dnf_flag)) {
           dnf_flag <- tolower(dnf_flag) %in% c("true", "t", "1")
         }
-        dnfs <- full_res[dnf_flag %in% TRUE, , drop = FALSE]
+        dnfs <- full_all[dnf_flag %in% TRUE, , drop = FALSE]
         if (nrow(dnfs) > 0 && "number_of_laps" %in% names(dnfs)) {
           dnfs$number_of_laps <- suppressWarnings(as.numeric(as.character(dnfs$number_of_laps)))
-          dnfs <- dnfs[order(dnfs$number_of_laps), , drop = FALSE]
+          dnfs <- dnfs[order(dnfs$number_of_laps, na.last = TRUE), , drop = FALSE]
           maz_val <- dnfs$name_acronym[1]
         }
       }
       if (is.na(maz_val)) {
-        maz_val <- full_res$name_acronym[nrow(full_res)]
+        maz_val <- classified$name_acronym[nrow(classified)]
       }
     }
   }

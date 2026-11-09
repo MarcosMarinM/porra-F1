@@ -233,5 +233,21 @@ TEAM_COLOURS_2026 <- list(
 FALLBACK_DRIVERS_2026 <- names(TEAM_COLOURS_2026)
 
 MAZEPIN_OVERRIDES <- c(
-  "Bahrain Grand Prix|Carrera" = "BOT"
+  "Australian Grand Prix|Carrera" = "HAD",
+  "Chinese Grand Prix|Carrera" = "STR",
+  "Japanese Grand Prix|Carrera" = "BEA",
+  "Miami Grand Prix|Carrera" = "GAS",
+  "Canadian Grand Prix|Carrera" = "ALB",
+  "Monaco Grand Prix|Carrera" = "VER",
+  "Barcelona Grand Prix|Carrera" = "STR",
+  "Austrian Grand Prix|Carrera" = "BOT",
+  "British Grand Prix|Carrera" = "ALB",
+  "Belgian Grand Prix|Carrera" = "RUS",
+  "Hungarian Grand Prix|Carrera" = "BOT",
+  "Dutch Grand Prix|Carrera" = "VER",
+  "Italian Grand Prix|Carrera" = "LEC",
+  "Spanish Grand Prix|Carrera" = "HAM",
+  "Azerbaijan Grand Prix|Carrera" = "STR",
+  "Bahrain Grand Prix|Carrera" = "BOT",
+  "Singapore Grand Prix|Carrera" = "BOR"
 )

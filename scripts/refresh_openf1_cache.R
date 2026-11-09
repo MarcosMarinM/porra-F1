@@ -65,11 +65,12 @@ for (i in seq_len(nrow(targets))) {
   res <- results[results$session_key == sk, , drop = FALSE]
   if (nrow(res) == 0) next
 
-  full <- merge(res, d_map, by = "driver_number", all.x = TRUE, sort = FALSE)
-  full$position <- suppressWarnings(as.numeric(as.character(full$position)))
-  full <- full[!is.na(full$position), , drop = FALSE]
-  if (nrow(full) == 0) next
-  full <- full[order(full$position), , drop = FALSE]
+  full_all <- merge(res, d_map, by = "driver_number", all.x = TRUE, sort = FALSE)
+  full_all$position <- suppressWarnings(as.numeric(as.character(full_all$position)))
+
+  classified <- full_all[!is.na(full_all$position), , drop = FALSE]
+  if (nrow(classified) == 0) next
+  classified <- classified[order(classified$position), , drop = FALSE]
 
   vr_val <- NA
   maz_val <- NA
@@ -84,19 +85,19 @@ for (i in seq_len(nrow(targets))) {
         if (length(vr) > 0) vr_val <- vr[1]
       }
     }
-    if (is.na(maz_val) && "dnf" %in% names(full)) {
-      dnf_flag <- full$dnf
+    if (is.na(maz_val) && "dnf" %in% names(full_all)) {
+      dnf_flag <- full_all$dnf
       if (is.character(dnf_flag)) {
         dnf_flag <- tolower(dnf_flag) %in% c("true", "t", "1")
       }
-      dnfs <- full[dnf_flag %in% TRUE, , drop = FALSE]
+      dnfs <- full_all[dnf_flag %in% TRUE, , drop = FALSE]
       if (nrow(dnfs) > 0 && "number_of_laps" %in% names(dnfs)) {
         dnfs$number_of_laps <- suppressWarnings(as.numeric(as.character(dnfs$number_of_laps)))
-        dnfs <- dnfs[order(dnfs$number_of_laps), , drop = FALSE]
+        dnfs <- dnfs[order(dnfs$number_of_laps, na.last = TRUE), , drop = FALSE]
         maz_val <- dnfs$name_acronym[1]
       }
     }
-    if (is.na(maz_val)) maz_val <- full$name_acronym[nrow(full)]
+    if (is.na(maz_val)) maz_val <- classified$name_acronym[nrow(classified)]
   }
 
   override_key <- paste(trimws(gp), trimws(sesion), sep = "|")
@@ -106,7 +107,7 @@ for (i in seq_len(nrow(targets))) {
 
   cache_results$set(
     cache_key("results", year, trimws(gp), trimws(sesion)),
-    list(posiciones = full$name_acronym, vuelta_rapida = vr_val, mazepin = maz_val)
+    list(posiciones = classified$name_acronym, vuelta_rapida = vr_val, mazepin = maz_val)
   )
 }
 
