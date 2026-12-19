@@ -78,7 +78,9 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZoneName: 'short',
   });
+  const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   return (
     <div className="pt-3.5 mt-3.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -98,7 +100,9 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
         </div>
         <span className="text-xs text-zinc-400">
           {label || t('countdown_auto_lock')} ·{' '}
-          <span className="text-zinc-200 font-medium">{localTimeStr}</span>
+          <span className="text-zinc-200 font-medium" title={localTimeZone}>
+            {localTimeStr}
+          </span>
         </span>
       </div>
 
