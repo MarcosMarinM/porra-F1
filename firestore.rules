@@ -13,6 +13,7 @@ rules_version = '2';
 // Collection: users/{uid}
 //   User profile (pilotCode ^[A-ZÑ]{3}$, displayName, email, photoURL, accentColor,
 //   createdAt, updatedAt, isSuperAdmin).
+//   GDPR PII protection: readable ONLY by the document owner (uid) or a super-admin.
 //   Global uniqueness invariant: creating or updating users/{uid} requires atomically
 //   owning pilot_codes/{pilotCode} after the transaction (via existsAfter/getAfter) and
 //   releasing any previous owned pilot_codes/{oldCode} on pilotCode change.
@@ -28,12 +29,40 @@ rules_version = '2';
 //   post-transaction users/{uid}.pilotCode no longer points to it.
 //
 // Collection: leagues/{leagueId}
-//   League metadata, membership (memberIds, members, memberCount), and settings.
+//   Publicly readable league metadata, membership (memberIds, members, memberCount),
+//   and settings (inviteCode is optional/omitted from public league docs).
 //   Business invariant: similarityRuleEnabled == true (75% anti-copying rule) is ONLY
 //   allowed when visibility == 'private', maxPlayers is int (2..10), memberCount is int
 //   (0..10), and memberIds.size() <= 10.
+//   Subcollection: leagues/{leagueId}/private/{docId}
+//     Private league metadata (docId == 'invite') storing secret invite code.
+//     Readable only by league members or super-admin; writable only by league admin
+//     (including atomic batch creation via isLeagueAdminAfter) or super-admin.
+//     Fields (all required; strict schema):
+//       - inviteCode: string (4..16 chars, no '/')
+//       - updatedAt: string (1..64 chars, ISO 8601 timestamp)
+//   Subcollection: leagues/{leagueId}/join_claims/{uid}
+//     Server-verified invite-code proof written atomically in the same transaction
+//     as joining a private league (leagues/{leagueId} update branches 2 & 2b).
+//     Readable and deletable only by league admin or super-admin; writable only by
+//     the authenticated user (uid) when code matches leagues/{leagueId}/private/invite.
+//     Fields (all required; strict schema):
+//       - uid: string (== uid path param == request.auth.uid)
+//       - code: string (4..16 chars, no '/', must match private/invite.inviteCode)
+//       - updatedAt: string (1..64 chars, ISO 8601 timestamp)
 //   Subcollection: leagues/{leagueId}/session_bets/{sessionId}
-//     Per-session prediction entries map keyed by uid.
+//     Publicly readable per-session prediction entries map keyed by uid for read-only
+//     standings, GP breakdowns, evolution, awards, and Palmarés; writes restricted to
+//     league members while the session is open (or super-admin).
+//
+// Collection: league_invites/{code}
+//   Document ID: secret invite code (4..16 chars)
+//   Unenumerable exact-key lookup map (allow get: if isSignedIn(); allow list: if false;).
+//   Fields (all required; strict schema):
+//     - code: string (immutable, == docId, 4..16 chars)
+//     - leagueId: string (immutable on update, 1..128 chars, valid doc ID)
+//     - updatedAt: string (1..64 chars, ISO 8601 timestamp)
+//   Supports atomic batch creation alongside leagues/{leagueId} via isLeagueAdminAfter.
 //
 // Collection: global_standings/{docId}
 //   Document ID: "{year}__{leagueId}"
@@ -130,6 +159,82 @@ service cloud.firestore {
         && getLeague(leagueId).data.adminUid == request.auth.uid;
     }
 
+    function isValidLeagueId(leagueId) {
+      return leagueId is string
+        && leagueId.size() >= 1
+        && leagueId.size() <= 128
+        && !leagueId.matches('.*/.*')
+        && leagueId != '.'
+        && leagueId != '..';
+    }
+
+    function isLeagueAdminAfter(leagueId) {
+      let leaguePath = /databases/$(database)/documents/leagues/$(leagueId);
+      return isSignedIn()
+        && existsAfter(leaguePath)
+        && 'adminUid' in getAfter(leaguePath).data
+        && getAfter(leaguePath).data.adminUid == request.auth.uid;
+    }
+
+    function isValidLeaguePrivateInvite(data, docId) {
+      return docId == 'invite'
+        && data.keys().hasAll(['inviteCode', 'updatedAt'])
+        && data.keys().hasOnly(['inviteCode', 'updatedAt'])
+        && data.inviteCode is string
+        && data.inviteCode.size() >= 4
+        && data.inviteCode.size() <= 16
+        && !data.inviteCode.matches('.*/.*')
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    function isValidLeagueInvite(data, code) {
+      return data.keys().hasAll(['code', 'leagueId', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'leagueId', 'updatedAt'])
+        && data.code is string
+        && data.code == code
+        && code.size() >= 4
+        && code.size() <= 16
+        && isValidLeagueId(data.leagueId)
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    function isValidJoinClaim(data, uid) {
+      return data.keys().hasAll(['uid', 'code', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'code', 'updatedAt'])
+        && data.uid is string
+        && data.uid == uid
+        && data.code is string
+        && data.code.size() >= 4
+        && data.code.size() <= 16
+        && !data.code.matches('.*/.*')
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    function matchesLeagueInviteCode(leagueId, code) {
+      let invitePath = /databases/$(database)/documents/leagues/$(leagueId)/private/invite;
+      return exists(invitePath)
+        && 'inviteCode' in get(invitePath).data
+        && get(invitePath).data.inviteCode == code;
+    }
+
+    function hasValidPrivateJoinClaimAfter(leagueId, uid) {
+      let claimPath = /databases/$(database)/documents/leagues/$(leagueId)/join_claims/$(uid);
+      let invitePath = /databases/$(database)/documents/leagues/$(leagueId)/private/invite;
+      return existsAfter(claimPath)
+        && exists(invitePath)
+        && 'uid' in getAfter(claimPath).data
+        && getAfter(claimPath).data.uid == uid
+        && 'code' in getAfter(claimPath).data
+        && 'inviteCode' in get(invitePath).data
+        && getAfter(claimPath).data.code == get(invitePath).data.inviteCode;
+    }
+
     function isSessionOpen(year, sessionId) {
       let seasonPath = /databases/$(database)/documents/seasons/$(string(year));
       return !exists(seasonPath)
@@ -216,7 +321,7 @@ service cloud.firestore {
 
     // --- USER PROFILES (Google Auth + globally unique 3-letter uppercase pilot code) ---
     match /users/{uid} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
 
       allow create: if isSignedIn()
         && request.auth.uid == uid
@@ -284,9 +389,7 @@ service cloud.firestore {
 
     // --- LEAGUES (Public unlimited & Private capped, per-league admin controls) ---
     match /leagues/{leagueId} {
-      allow read: if resource.data.visibility == 'public'
-        || resource.data.allowGuestSpectators == true
-        || isSignedIn();
+      allow read: if true;
 
       allow create: if isSignedIn()
         && request.resource.data.adminUid == request.auth.uid
@@ -304,7 +407,12 @@ service cloud.firestore {
         && isValidSimilaritySetting(request.resource.data)
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 60;
+        && request.resource.data.name.size() <= 60
+        && (
+          !('inviteCode' in request.resource.data)
+          || request.resource.data.inviteCode == null
+          || (request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() <= 16)
+        );
 
       allow update: if isSignedIn() && (
         // 1. League Admin or Super-Admin can manage league settings & members
@@ -313,11 +421,20 @@ service cloud.firestore {
           (resource.data.adminUid == request.auth.uid || isSuperAdmin())
           && isValidSimilaritySetting(request.resource.data)
           && (!('similarityRuleEnabled' in resource.data) || ('similarityRuleEnabled' in request.resource.data && request.resource.data.similarityRuleEnabled is bool))
+          && (
+            !('inviteCode' in request.resource.data)
+            || request.resource.data.inviteCode == null
+            || (request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() <= 16)
+          )
         )
-        // 2. New player joining the league (normal join enforcing maxPlayers)
+        // 2. New player joining the league (normal join enforcing maxPlayers + private invite proof)
         || (
           !(request.auth.uid in resource.data.memberIds)
           && request.auth.uid in request.resource.data.memberIds
+          && (
+            resource.data.visibility == 'public'
+            || hasValidPrivateJoinClaimAfter(leagueId, request.auth.uid)
+          )
           && resource.data.memberCount is int
           && (
             resource.data.maxPlayers == null
@@ -340,6 +457,10 @@ service cloud.firestore {
         || (
           !(request.auth.uid in resource.data.memberIds)
           && request.auth.uid in request.resource.data.memberIds
+          && (
+            resource.data.visibility == 'public'
+            || hasValidPrivateJoinClaimAfter(leagueId, request.auth.uid)
+          )
           && request.resource.data.memberCount == resource.data.memberCount
           && request.resource.data.memberIds.size() == resource.data.memberIds.size()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'legacyAliases', 'updatedAt'])
@@ -372,12 +493,38 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && (resource.data.adminUid == request.auth.uid || isSuperAdmin());
 
+      // --- PRIVATE LEAGUE METADATA (secret invite code; members & super-admin only) ---
+      match /private/{docId} {
+        allow read: if isLeagueMember(leagueId) || isSuperAdmin();
+
+        allow create: if isSuperAdmin() || (
+          isValidLeaguePrivateInvite(request.resource.data, docId)
+          && (isLeagueAdmin(leagueId) || isLeagueAdminAfter(leagueId))
+        );
+
+        allow update: if isSuperAdmin() || (
+          isValidLeaguePrivateInvite(request.resource.data, docId)
+          && isLeagueAdmin(leagueId)
+        );
+
+        allow delete: if isSuperAdmin() || isLeagueAdmin(leagueId);
+      }
+
+      // --- PRIVATE JOIN CLAIMS (atomic invite-code proof for joining private leagues) ---
+      match /join_claims/{uid} {
+        allow read: if isLeagueAdmin(leagueId) || isSuperAdmin();
+
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && isValidJoinClaim(request.resource.data, uid)
+          && matchesLeagueInviteCode(leagueId, request.resource.data.code);
+
+        allow delete: if isLeagueAdmin(leagueId) || isSuperAdmin();
+      }
+
       // --- SESSION BETS (1 doc per session per league -> ultra-low Spark reads!) ---
       match /session_bets/{sessionId} {
-        allow read: if getLeague(leagueId).data.visibility == 'public'
-          || getLeague(leagueId).data.allowGuestSpectators == true
-          || isLeagueMember(leagueId)
-          || isSuperAdmin();
+        allow read: if true;
 
         allow create: if isSuperAdmin() || (
           isLeagueMember(leagueId)
@@ -404,6 +551,36 @@ service cloud.firestore {
 
         allow delete: if isLeagueAdmin(leagueId) || isSuperAdmin();
       }
+    }
+
+    // --- SECRET INVITE-CODE LOOKUP (unenumerable exact-key lookup for signed-in users) ---
+    match /league_invites/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create: if isSuperAdmin() || (
+        isSignedIn()
+        && isValidLeagueInvite(request.resource.data, code)
+        && (
+          isLeagueAdmin(request.resource.data.leagueId)
+          || isLeagueAdminAfter(request.resource.data.leagueId)
+        )
+      );
+
+      allow update: if isSuperAdmin() || (
+        isSignedIn()
+        && isValidLeagueInvite(request.resource.data, code)
+        && 'leagueId' in resource.data
+        && request.resource.data.leagueId == resource.data.leagueId
+        && isLeagueAdmin(resource.data.leagueId)
+      );
+
+      allow delete: if isSuperAdmin() || (
+        isSignedIn()
+        && 'leagueId' in resource.data
+        && isValidLeagueId(resource.data.leagueId)
+        && isLeagueAdmin(resource.data.leagueId)
+      );
     }
 
     // --- GLOBAL STANDINGS (1 doc per year + league -> 1-query Global Leaderboard, zero Parc Fermé leaks) ---

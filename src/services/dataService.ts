@@ -540,8 +540,8 @@ function sanitizeLeague(raw: Partial<League>, id: string): League {
     maxPlayers,
     parcFerme: Boolean(raw.parcFerme),
     similarityRuleEnabled: allowSim && raw.similarityRuleEnabled !== false,
-    allowGuestSpectators: raw.allowGuestSpectators !== false,
-    inviteCode: raw.inviteCode || 'F1-000',
+    allowGuestSpectators: true,
+    inviteCode: raw.inviteCode || '',
     adminUid: raw.adminUid || '',
     seasonYear: typeof raw.seasonYear === 'number' ? raw.seasonYear : 2026,
     memberIds,
@@ -555,41 +555,69 @@ function sanitizeLeague(raw: Partial<League>, id: string): League {
 }
 
 // --- LEAGUES ---
-export async function listLeaguesForUser(uid?: string | null): Promise<{
+export async function listLeaguesForUser(
+  uid?: string | null,
+  isSuperAdmin = false
+): Promise<{
   myLeagues: League[];
+  allLeagues: League[];
   publicLeagues: League[];
 }> {
   if (isFirebaseConfigured && db) {
     try {
-      const pubQ = query(collection(db, 'leagues'), where('visibility', '==', 'public'));
-      const pubSnaps = await getDocs(pubQ);
-      const publicLeagues = pubSnaps.docs
-        .map((d) => sanitizeLeague(d.data() as Partial<League>, d.id))
-        .sort((a, b) => b.memberCount - a.memberCount);
+      const allSnaps = await getDocs(collection(db, 'leagues'));
+      const rawLeagues = allSnaps.docs.map((d) => sanitizeLeague(d.data() as Partial<League>, d.id));
 
-      let myLeagues: League[] = [];
-      if (uid) {
-        const myQ = query(collection(db, 'leagues'), where('memberIds', 'array-contains', uid));
-        const mySnaps = await getDocs(myQ);
-        myLeagues = mySnaps.docs
-          .map((d) => sanitizeLeague(d.data() as Partial<League>, d.id))
-          .sort((a, b) => a.name.localeCompare(b.name));
-      }
-      return { myLeagues, publicLeagues };
+      // Attach secret inviteCode ONLY for leagues where the user is a member (or Super-Admin)
+      const enriched = await Promise.all(
+        rawLeagues.map(async (l) => {
+          const canSeeCode = Boolean((uid && l.memberIds.includes(uid)) || isSuperAdmin);
+          if (!canSeeCode) {
+            return { ...l, inviteCode: '' };
+          }
+          try {
+            const invSnap = await getDoc(doc(db!, 'leagues', l.id, 'private', 'invite'));
+            if (invSnap.exists()) {
+              const invCode = (invSnap.data() as { inviteCode?: string })?.inviteCode;
+              if (invCode) return { ...l, inviteCode: invCode };
+            }
+          } catch {
+            // fallback to legacy field if present
+          }
+          return l;
+        })
+      );
+
+      const allLeagues = [...enriched].sort((a, b) => {
+        if (b.memberCount !== a.memberCount) return b.memberCount - a.memberCount;
+        if (a.visibility !== b.visibility) return a.visibility === 'public' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      const publicLeagues = allLeagues.filter((l) => l.visibility === 'public');
+      const myLeagues = uid
+        ? enriched
+            .filter((l) => l.memberIds.includes(uid))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        : [];
+      return { myLeagues, allLeagues, publicLeagues };
     } catch (err) {
       console.warn('listLeaguesForUser error:', err);
-      return { myLeagues: [], publicLeagues: [] };
+      return { myLeagues: [], allLeagues: [], publicLeagues: [] };
     }
   }
 
   const st = loadDemoState();
-  const publicLeagues = st.leagues
-    .filter((l) => l.visibility === 'public')
+  const allLeagues = st.leagues
+    .map((l) => ({
+      ...l,
+      inviteCode: uid && l.memberIds.includes(uid) ? l.inviteCode : '',
+    }))
     .sort((a, b) => b.memberCount - a.memberCount);
+  const publicLeagues = allLeagues.filter((l) => l.visibility === 'public');
   const myLeagues = uid
-    ? st.leagues.filter((l) => l.memberIds.includes(uid))
-    : st.leagues.filter((l) => l.allowGuestSpectators);
-  return { myLeagues, publicLeagues };
+    ? st.leagues.filter((l) => l.memberIds.includes(uid)).sort((a, b) => a.name.localeCompare(b.name))
+    : [];
+  return { myLeagues, allLeagues, publicLeagues };
 }
 
 export async function findLeagueByInviteCode(rawCode: string): Promise<League | null> {
@@ -597,11 +625,31 @@ export async function findLeagueByInviteCode(rawCode: string): Promise<League | 
   if (!code) return null;
 
   if (isFirebaseConfigured && db) {
+    // 1. Primary secure lookup via unenumerable `league_invites/{code}`
+    try {
+      const invSnap = await getDoc(doc(db, 'league_invites', code));
+      if (invSnap.exists()) {
+        const leagueId = (invSnap.data() as { leagueId?: string })?.leagueId;
+        if (leagueId) {
+          const lSnap = await getDoc(doc(db, 'leagues', leagueId));
+          if (lSnap.exists()) {
+            return {
+              ...sanitizeLeague(lSnap.data() as Partial<League>, lSnap.id),
+              inviteCode: code,
+            };
+          }
+        }
+      }
+    } catch {
+      // fall through to legacy lookup
+    }
+
+    // 2. Fallback for any unmigrated legacy league doc
     const q = query(collection(db, 'leagues'), where('inviteCode', '==', code));
     const snaps = await getDocs(q);
     if (snaps.empty) return null;
     const d = snaps.docs[0];
-    return { ...(d.data() as League), id: d.id };
+    return sanitizeLeague(d.data() as Partial<League>, d.id);
   }
 
   const st = loadDemoState();
@@ -627,7 +675,7 @@ export async function createLeague(
     uid: creator.uid,
     pilotCode: creator.pilotCode,
     displayName: creator.displayName,
-    photoURL: creator.photoURL ?? null,
+    photoURL: null,
     accentColor: creator.accentColor,
     joinedAt: now,
     role: 'admin',
@@ -641,6 +689,7 @@ export async function createLeague(
     memberCount: 1,
   });
 
+  const inviteCode = generateInviteCode();
   const league: League = {
     id,
     name: input.name.trim(),
@@ -649,8 +698,8 @@ export async function createLeague(
     maxPlayers: finalMaxPlayers,
     parcFerme: input.parcFerme,
     similarityRuleEnabled: canUseSim ? input.similarityRuleEnabled : false,
-    allowGuestSpectators: input.allowGuestSpectators,
-    inviteCode: generateInviteCode(),
+    allowGuestSpectators: true,
+    inviteCode,
     adminUid: creator.uid,
     seasonYear: input.seasonYear,
     memberIds: [creator.uid],
@@ -661,7 +710,21 @@ export async function createLeague(
   };
 
   if (isFirebaseConfigured && db) {
-    await setDoc(doc(db, 'leagues', league.id), league);
+    // Store public league doc WITHOUT exposing `inviteCode`; keep secret code in
+    // `leagues/{id}/private/invite` (members-only) + `league_invites/{code}` (unenumerable exact lookup).
+    const { inviteCode: _secret, ...publicLeagueDoc } = league;
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'leagues', league.id), publicLeagueDoc);
+    batch.set(doc(db, 'leagues', league.id, 'private', 'invite'), {
+      inviteCode,
+      updatedAt: now,
+    });
+    batch.set(doc(db, 'league_invites', inviteCode), {
+      code: inviteCode,
+      leagueId: league.id,
+      updatedAt: now,
+    });
+    await batch.commit();
     return league;
   }
 
@@ -692,26 +755,41 @@ function findClaimableLegacyMember(
 export async function joinLeague(
   leagueId: string,
   user: UserProfile,
-  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v)
+  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v),
+  inviteCode?: string
 ): Promise<League> {
   const now = new Date().toISOString();
+  const normalizedCode = (inviteCode || '').trim().toUpperCase();
   const newMember: LeagueMember = {
     uid: user.uid,
     pilotCode: user.pilotCode,
     displayName: user.displayName,
-    photoURL: user.photoURL ?? null,
+    photoURL: null,
     accentColor: user.accentColor,
     joinedAt: now,
     role: 'member',
   };
 
   if (isFirebaseConfigured && db) {
-    const ref = doc(db, 'leagues', leagueId);
-    return await runTransaction(db, async (tx) => {
+    const firestore = db;
+    const ref = doc(firestore, 'leagues', leagueId);
+    const claimRef = doc(firestore, 'leagues', leagueId, 'join_claims', user.uid);
+    return await runTransaction(firestore, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new Error(t('err_league_not_found'));
       const cur = sanitizeLeague(snap.data() as Partial<League>, snap.id);
       if (cur.memberIds.includes(user.uid)) return cur;
+
+      if (cur.visibility === 'private') {
+        if (!normalizedCode) {
+          throw new Error(t('err_no_league_with_code', { code: '' }));
+        }
+        tx.set(claimRef, {
+          uid: user.uid,
+          code: normalizedCode,
+          updatedAt: now,
+        });
+      }
 
       const claimable = findClaimableLegacyMember(cur.members, user);
 
@@ -855,6 +933,9 @@ export async function updateLeagueSettings(
 
   if (isFirebaseConfigured && db) {
     const ref = doc(db, 'leagues', leagueId);
+    const nextInviteCode = safePatch.inviteCode?.trim().toUpperCase();
+    delete safePatch.inviteCode;
+
     if (safePatch.similarityRuleEnabled === true) {
       const snap = await getDoc(ref);
       if (snap.exists()) {
@@ -872,6 +953,35 @@ export async function updateLeagueSettings(
         }
       }
     }
+
+    if (nextInviteCode) {
+      let oldCode: string | null = null;
+      try {
+        const prevInv = await getDoc(doc(db, 'leagues', leagueId, 'private', 'invite'));
+        if (prevInv.exists()) {
+          oldCode = (prevInv.data() as { inviteCode?: string })?.inviteCode ?? null;
+        }
+      } catch {
+        // ignore
+      }
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'leagues', leagueId, 'private', 'invite'), {
+        inviteCode: nextInviteCode,
+        updatedAt: now,
+      });
+      batch.set(doc(db, 'league_invites', nextInviteCode), {
+        code: nextInviteCode,
+        leagueId,
+        updatedAt: now,
+      });
+      if (oldCode && oldCode !== nextInviteCode) {
+        batch.delete(doc(db, 'league_invites', oldCode));
+      }
+      batch.update(ref, { ...safePatch, inviteCode: deleteField(), updatedAt: now });
+      await batch.commit();
+      return;
+    }
+
     await updateDoc(ref, { ...safePatch, updatedAt: now });
     return;
   }
@@ -931,7 +1041,26 @@ export async function removeLeagueMember(leagueId: string, targetUid: string): P
 
 export async function deleteLeague(leagueId: string): Promise<void> {
   if (isFirebaseConfigured && db) {
-    // 1. Delete associated global_standings docs FIRST while isLeagueAdmin(leagueId) still resolves
+    // 1. Delete secret invite docs & join_claims FIRST while isLeagueAdmin(leagueId) still resolves
+    try {
+      const invRef = doc(db, 'leagues', leagueId, 'private', 'invite');
+      const invSnap = await getDoc(invRef);
+      if (invSnap.exists()) {
+        const code = (invSnap.data() as { inviteCode?: string })?.inviteCode;
+        if (code) {
+          await deleteDoc(doc(db, 'league_invites', code)).catch(() => {});
+        }
+        await deleteDoc(invRef).catch(() => {});
+      }
+      const claimsSnaps = await getDocs(collection(db, 'leagues', leagueId, 'join_claims'));
+      for (const cDoc of claimsSnaps.docs) {
+        await deleteDoc(cDoc.ref).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('deleteLeague invite cleanup warning:', err);
+    }
+
+    // 2. Delete associated global_standings docs while isLeagueAdmin(leagueId) still resolves
     try {
       const gsQ = query(collection(db, 'global_standings'), where('leagueId', '==', leagueId));
       const gsSnaps = await getDocs(gsQ);
@@ -942,7 +1071,7 @@ export async function deleteLeague(leagueId: string): Promise<void> {
       console.warn('deleteLeague global_standings cleanup warning:', err);
     }
 
-    // 2. Delete all session_bets subcollection docs in batches
+    // 3. Delete all session_bets subcollection docs in batches
     try {
       const betsSnaps = await getDocs(collection(db, 'leagues', leagueId, 'session_bets'));
       for (let i = 0; i < betsSnaps.docs.length; i += 400) {
@@ -956,7 +1085,7 @@ export async function deleteLeague(leagueId: string): Promise<void> {
       console.warn('deleteLeague session_bets cleanup warning:', err);
     }
 
-    // 3. Delete league document last
+    // 4. Delete league document last
     await deleteDoc(doc(db, 'leagues', leagueId));
     return;
   }

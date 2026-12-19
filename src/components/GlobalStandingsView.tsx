@@ -11,6 +11,7 @@ interface GlobalStandingsViewProps {
   year: number;
   leagueStandings: GlobalLeagueStandingDoc[];
   t: TranslateFn;
+  onInspectLeague?: (leagueId: string) => void;
 }
 
 export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
@@ -18,6 +19,7 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
   year,
   leagueStandings,
   t,
+  onInspectLeague,
 }) => {
   const captureRef = useRef<HTMLDivElement>(null);
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
@@ -134,7 +136,27 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
                       ) : (
                         <Lock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                       )}
-                      <span className="text-xs text-zinc-300 truncate">{row.bestLeagueName}</span>
+                      {onInspectLeague ? (
+                        <span
+                          role="link"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectLeague(row.bestLeagueId);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                              onInspectLeague(row.bestLeagueId);
+                            }
+                          }}
+                          className="text-xs text-zinc-300 hover:text-white hover:underline truncate cursor-pointer"
+                        >
+                          {row.bestLeagueName}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-zinc-300 truncate">{row.bestLeagueName}</span>
+                      )}
                       {row.leaguesCount > 1 && (
                         <span className="shrink-0 text-[10px] font-mono-f1 text-zinc-500 border border-white/10 rounded px-1.5 py-0.5">
                           {t('global_leagues_badge', { count: row.leaguesCount })}

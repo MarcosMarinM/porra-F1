@@ -842,10 +842,10 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   league_access_type: { es: 'Tipo de acceso', ca: "Tipus d'accés", ext: 'Tipu d’acesu', en: 'Access type' },
   league_access_private_desc: {
-    es: 'Solo con código de invitación y plazas limitadas.',
-    ca: "Només amb codi d'invitació i places limitades.",
-    ext: 'Namás con códigu d’invitación y plaças limitás.',
-    en: 'Invite code only with a player cap.',
+    es: 'Entrada solo con código de invitación y plazas limitadas (sus puntos son públicos en solo lectura).',
+    ca: "Accés només amb codi d'invitació i places limitades (els seus punts són públics en només lectura).",
+    ext: 'Entrá namás con códigu d’invitación y plaças limitás (los sus puntus son públicus en solu letura).',
+    en: 'Join by invite code only with a player cap (standings remain publicly viewable in read-only mode).',
   },
   league_access_public_desc: {
     es: 'Visible en el directorio público y abierta a todo el mundo sin límite.',
@@ -1208,6 +1208,136 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   error_reload_btn: { es: 'Recargar', ca: 'Recarregar', ext: 'Recargal', en: 'Reload' },
   error_clear_cache_btn: { es: 'Limpiar caché', ca: 'Netejar memòria cau', ext: 'Limpial caché', en: 'Clear cache' },
+
+  /* --- PRIVACY & LEGAL --- */
+  privacy_link: {
+    es: 'Privacidad y aviso legal',
+    ca: 'Privacitat i avís legal',
+    ext: 'Privaciá y avisu legal',
+    en: 'Privacy & legal notice',
+  },
+  privacy_login_note: {
+    es: 'Al iniciar sesión aceptas nuestra',
+    ca: 'En iniciar sessió acceptes la nostra',
+    ext: 'Al inicial sesión acetas la nuestra',
+    en: 'By signing in you agree to our',
+  },
+  privacy_title: {
+    es: 'Política de privacidad y aviso legal',
+    ca: 'Política de privacitat i avís legal',
+    ext: 'Política de privaciá y avisu legal',
+    en: 'Privacy policy & legal notice',
+  },
+  privacy_updated: {
+    es: 'Proyecto personal sin ánimo de lucro · Contacto: {email}',
+    ca: 'Projecte personal sense ànim de lucre · Contacte: {email}',
+    ext: 'Proyetu personal sin ánimu de lucru · Contatu: {email}',
+    en: 'Personal non-commercial project · Contact: {email}',
+  },
+  privacy_s1_title: {
+    es: '1. Responsable y finalidad',
+    ca: '1. Responsable i finalitat',
+    ext: '1. Responsabli y finaliá',
+    en: '1. Controller & purpose',
+  },
+  privacy_s1_body: {
+    es: 'La carrera más surrealist es una aplicación web personal y gratuita para organizar porras de Fórmula 1. No tiene fines comerciales, no muestra publicidad y no vende ni cede datos a terceros. Para cualquier consulta relacionada con tus datos puedes escribir a {email}.',
+    ca: 'La cursa més surrealist és una aplicació web personal i gratuïta per organitzar porres de Fórmula 1. No té fins comercials, no mostra publicitat i no ven ni cedeix dades a tercers. Per a qualsevol consulta relacionada amb les teves dades pots escriure a {email}.',
+    ext: 'La carrera más surrealist es una aplicación web personal y de baldi pa organizal porras de Fórmula 1. No tieni finis comercialis, no saca publiciá y no vendi ni da datus a tercerus. Pa cualquier consulta sobri tus datus pueis escribil a {email}.',
+    en: 'La carrera más surrealist is a free, personal web application for Formula 1 prediction leagues. It is non-commercial, carries no advertising, and never sells or shares personal data for marketing. For any data enquiry, contact {email}.',
+  },
+  privacy_s2_title: {
+    es: '2. Qué datos recogemos',
+    ca: '2. Quines dades recollim',
+    ext: '2. Qué datus recogemus',
+    en: '2. Data we collect',
+  },
+  privacy_s2_body: {
+    es: 'Al iniciar sesión con Google (Firebase Authentication) guardamos tu correo electrónico (únicamente para autenticar tu cuenta y nunca visible a otros usuarios), tu identificador técnico, el nombre visible que elijas y tu código único de piloto de 3 letras, además de las ligas, pronósticos y puntuaciones que generes. No mostramos tu foto de perfil de Google.',
+    ca: 'En iniciar sessió amb Google (Firebase Authentication) desem el teu correu electrònic (només per autenticar el compte i mai visible a altres usuaris), el teu identificador tècnic, el nom visible que triïs i el teu codi únic de pilot de 3 lletres, a més de les lligues, pronòstics i puntuacions que generis. No mostrem la teva foto de perfil de Google.',
+    ext: 'Al inicial sesión con Google (Firebase Authentication) guardamus tu correu eletrónicu (namás pa autentical tu cuenta y nunca visibli a otrus usuarius), tu identificaol técnicu, el nombri visibli que elijas y tu códigu únicu de pilotu de 3 letras, amás de las ligas, pronósticus y puntuacionis que hagais. No sacamus tu fotu de perfil de Google.',
+    en: 'When you sign in with Google (Firebase Authentication), we store your email address (strictly to authenticate your account and never shown to other users), your technical user ID, your chosen display name, and your unique 3-letter driver code, together with your leagues, predictions, and scores. We do not display your Google profile photo.',
+  },
+  privacy_s3_title: {
+    es: '3. Qué información es pública',
+    ca: '3. Quina informació és pública',
+    ext: '3. Qué información es pública',
+    en: '3. Publicly visible information',
+  },
+  privacy_s3_body: {
+    es: 'Todas las ligas (públicas y privadas) muestran sus clasificaciones, puntuaciones, premios, palmarés y pronósticos en modo solo lectura; las ligas privadas únicamente restringen la entrada mediante código de invitación y respetan el parque cerrado hasta el inicio oficial de cada sesión. Tu código de 3 letras, tu nombre visible y tus puntuaciones son visibles en las ligas y en la clasificación global. Tu correo electrónico nunca es público.',
+    ca: 'Totes les lligues (públiques i privades) mostren les classificacions, puntuacions, premis, palmarès i pronòstics en mode només lectura; les lligues privades només restringeixen l’entrada mitjançant codi d’invitació i respecten el parc tancat fins a l’inici oficial de cada sessió. El teu codi de 3 lletres, el teu nom visible i les puntuacions són visibles a les lligues i a la classificació global. El teu correu electrònic no és mai públic.',
+    ext: 'Toas las ligas (públicas y privás) muestran las sus clasificacionis, puntuacionis, premius, palmarés y pronósticus en solu letura; las ligas privás namás restringin la entrá por códigu d’invitación y respetan el parqui cerrau hasta el empiçu oficial de cá sesión. Tu códigu de 3 letras, tu nombri visibli y tus puntuacionis se ven en las ligas y en la clasificación global. Tu correu eletrónicu nunca es públicu.',
+    en: 'All leagues (both public and private) display standings, points, awards, hall of fame, and predictions in read-only mode; private leagues restrict joining via invite code and honour parc fermé until each session starts. Your 3-letter code, chosen display name, and scores appear on league and global leaderboards. Your email address is never public.',
+  },
+  privacy_s4_title: {
+    es: '4. Cookies, almacenamiento local y proveedores',
+    ca: '4. Galetes, emmagatzematge local i proveïdors',
+    ext: '4. Cookies, almacenamientu local y proveeolis',
+    en: '4. Cookies, local storage & processors',
+  },
+  privacy_s4_body: {
+    es: 'Esta web no utiliza cookies de seguimiento, analítica ni publicidad. Solo emplea almacenamiento local técnico del navegador (localStorage, sessionStorage y caché offline de Firestore) para recordar tu sesión, idioma y liga activa. Los datos se alojan en Google Firebase (Authentication, Cloud Firestore y Hosting). Los datos deportivos proceden de la API pública OpenF1, a la que no se envía ningún dato personal.',
+    ca: 'Aquest web no utilitza galetes de seguiment, analítica ni publicitat. Només fa servir emmagatzematge local tècnic del navegador (localStorage, sessionStorage i memòria cau fora de línia de Firestore) per recordar la sessió, l’idioma i la lliga activa. Les dades s’allotgen a Google Firebase (Authentication, Cloud Firestore i Hosting). Les dades esportives provenen de l’API pública OpenF1, a la qual no s’envia cap dada personal.',
+    ext: 'Esta web no gasta cookies de seguimientu, analítica ni publiciá. Namás usa almacenamientu local técnicu del navegaol (localStorage, sessionStorage y caché offline de Firestore) pa recordal tu sesión, idioma y liga ativa. Los datus s’alojan en Google Firebase (Authentication, Cloud Firestore y Hosting). Los datus deportivus vienin de la API pública OpenF1, a la que no se manda ningún datu personal.',
+    en: 'This site uses no tracking, analytics, or advertising cookies. It only uses strictly necessary browser storage (localStorage, sessionStorage, and Firestore offline cache) to keep your session, language, and active league. Data is hosted on Google Firebase (Authentication, Cloud Firestore, and Hosting). Motorsport data comes from the public OpenF1 API, which receives no personal user data.',
+  },
+  privacy_s5_title: {
+    es: '5. Tus derechos (RGPD)',
+    ca: '5. Els teus drets (RGPD)',
+    ext: '5. Tus derechus (RGPD)',
+    en: '5. Your rights (GDPR)',
+  },
+  privacy_s5_body: {
+    es: 'Puedes modificar tu nombre visible y tu código de piloto en cualquier momento desde tu perfil. Para ejercer tus derechos de acceso, rectificación o supresión completa de tu cuenta y datos, escribe a {email} desde el correo asociado a tu cuenta de Google.',
+    ca: 'Pots modificar el teu nom visible i el teu codi de pilot en qualsevol moment des del perfil. Per exercir els teus drets d’accés, rectificació o supressió completa del compte i les dades, escriu a {email} des del correu associat al teu compte de Google.',
+    ext: 'Pueis cambial tu nombri visibli y tu códigu de pilotu en cualquier momentu dendi tu perfil. Pa ejercel tus derechus d’acesu, retificación o esborrau completu de tu cuenta y datus, escribi a {email} dendi el correu asociau a tu cuenta de Google.',
+    en: 'You may update your display name and 3-letter driver code at any time from your profile. To exercise your rights of access, rectification, or full deletion of your account and data, email {email} from the Google account used to sign in.',
+  },
+  privacy_s6_title: {
+    es: '6. Aviso legal y marcas de terceros',
+    ca: '6. Avís legal i marques de tercers',
+    ext: '6. Avisu legal y marcas de tercerus',
+    en: '6. Legal notice & third-party trademarks',
+  },
+  privacy_s6_body: {
+    es: 'Esta plataforma es un proyecto amateur independiente y no oficial. No está afiliada, asociada, autorizada, respaldada ni conectada oficialmente con Formula 1, Formula One World Championship Limited, Formula One Management (FOM), la FIA ni con ninguno de sus equipos o pilotos.',
+    ca: 'Aquesta plataforma és un projecte amateur independent i no oficial. No està afiliada, associada, autoritzada, avalada ni connectada oficialment amb Formula 1, Formula One World Championship Limited, Formula One Management (FOM), la FIA ni amb cap dels seus equips o pilots.',
+    ext: 'Esta plataforma es un proyetu amateul independienti y no oficial. No está afiliá, asociá, autorizá, respaldá ni conetá oficialmenti con Formula 1, Formula One World Championship Limited, Formula One Management (FOM), la FIA ni con ninguno de los sus equipus o pilotus.',
+    en: 'This platform is an independent, unofficial fan project. It is not affiliated, associated, authorised, endorsed by, or in any way officially connected with Formula 1, Formula One World Championship Limited, Formula One Management (FOM), the FIA, or any F1 teams or drivers.',
+  },
+
+  /* --- DIRECTORY FILTERS & SORT --- */
+  leagues_directory_title: {
+    es: 'Explorar ligas ({count})',
+    ca: 'Explorar lligues ({count})',
+    ext: 'Esploral ligas ({count})',
+    en: 'Browse leagues ({count})',
+  },
+  leagues_filter_all: { es: 'Todas', ca: 'Totes', ext: 'Toas', en: 'All' },
+  leagues_filter_public: { es: 'Públicas', ca: 'Públiques', ext: 'Públicas', en: 'Public' },
+  leagues_filter_private: { es: 'Privadas', ca: 'Privades', ext: 'Privás', en: 'Private' },
+  leagues_sort_popular: { es: 'Más activas', ca: 'Més actives', ext: 'Más ativas', en: 'Most popular' },
+  leagues_sort_recent: { es: 'Recientes', ca: 'Recents', ext: 'Recientis', en: 'Recent' },
+  leagues_sort_alpha: { es: 'A–Z', ca: 'A–Z', ext: 'A–Z', en: 'A–Z' },
+  leagues_search_placeholder: {
+    es: 'Buscar liga...',
+    ca: 'Cercar lliga...',
+    ext: 'Buscal liga...',
+    en: 'Search leagues...',
+  },
+  invite_only_badge: {
+    es: 'Solo invitación',
+    ca: 'Només invitació',
+    ext: 'Namás invitación',
+    en: 'Invite only',
+  },
+  no_matching_leagues: {
+    es: 'No hay ligas que coincidan con ese filtro.',
+    ca: 'No hi ha lligues que coincideixin amb aquest filtre.',
+    ext: 'No hay ligas que coincian con esi filtru.',
+    en: 'No leagues match that filter.',
+  },
 
   /* --- SHARED MISC --- */
   err_duplicate: {

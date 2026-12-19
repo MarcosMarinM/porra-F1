@@ -87,6 +87,7 @@ import { LeaguesPanel } from './components/LeaguesPanel';
 import { OnboardingModal } from './components/OnboardingModal';
 import { PalmaresView } from './components/PalmaresView';
 import { PredictionBuilder } from './components/PredictionBuilder';
+import { PrivacyModal } from './components/PrivacyModal';
 import { StandingsView } from './components/StandingsView';
 
 type TabId =
@@ -122,7 +123,12 @@ export default function App() {
   const [liveResultsPatch, setLiveResultsPatch] = useState<SeasonData['results']>({});
   const [globalStandingsDocs, setGlobalStandingsDocs] = useState<GlobalLeagueStandingDoc[]>([]);
   const [myLeagues, setMyLeagues] = useState<League[]>([]);
-  const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
+  const [allLeagues, setAllLeagues] = useState<League[]>([]);
+  const [showPrivacy, setShowPrivacy] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hash = window.location.hash.toLowerCase();
+    return params.get('privacy') === '1' || hash === '#privacy' || hash === '#privacidad';
+  });
   const [activeLeagueId, setActiveLeagueId] = useState<string | null>(
     () => localStorage.getItem('porra_f1_league') || null
   );
@@ -282,20 +288,23 @@ export default function App() {
 
   // Refresh leagues
   const refreshLeagues = useCallback(async () => {
-    const { myLeagues: mine, publicLeagues: pub } = await listLeaguesForUser(profile?.uid ?? null);
+    const { myLeagues: mine, allLeagues: all } = await listLeaguesForUser(
+      profile?.uid ?? null,
+      Boolean(profile?.isSuperAdmin)
+    );
     setMyLeagues(mine);
-    setPublicLeagues(pub);
+    setAllLeagues(all);
 
-    const all = [...mine, ...pub];
-    if (all.length > 0) {
+    const combined = [...mine, ...all.filter((a) => !mine.some((m) => m.id === a.id))];
+    if (combined.length > 0) {
       setActiveLeagueId((prev) => {
-        if (prev && all.some((l) => l.id === prev)) return prev;
-        return mine[0]?.id ?? pub[0]?.id ?? null;
+        if (prev && combined.some((l) => l.id === prev)) return prev;
+        return mine[0]?.id ?? all[0]?.id ?? null;
       });
     } else {
       setActiveLeagueId(null);
     }
-  }, [profile?.uid]);
+  }, [profile?.uid, profile?.isSuperAdmin]);
 
   useEffect(() => {
     if (authLoaded) {
@@ -321,7 +330,7 @@ export default function App() {
           setBannerMsg(t('invite_not_found', { code }));
           return;
         }
-        const joined = await joinLeague(league.id, profile, t);
+        const joined = await joinLeague(league.id, profile, t, code);
         await refreshLeagues();
         setActiveLeagueId(joined.id);
         setActiveTab('submit');
@@ -334,12 +343,12 @@ export default function App() {
   const activeLeague = useMemo(() => {
     return (
       myLeagues.find((l) => l.id === activeLeagueId) ??
-      publicLeagues.find((l) => l.id === activeLeagueId) ??
+      allLeagues.find((l) => l.id === activeLeagueId) ??
       myLeagues[0] ??
-      publicLeagues[0] ??
+      allLeagues[0] ??
       null
     );
-  }, [myLeagues, publicLeagues, activeLeagueId]);
+  }, [myLeagues, allLeagues, activeLeagueId]);
 
   // Keep activeLeagueId in localStorage
   useEffect(() => {
@@ -558,25 +567,39 @@ export default function App() {
               <span>{t('enter_guest')}</span>
             </button>
 
-            <div className="pt-4 mt-2 border-t border-white/[0.06] flex items-center justify-center gap-2">
-              {Object.entries(translations._config.languages).map(([code, meta]) => (
+            <div className="pt-4 mt-2 border-t border-white/[0.06] space-y-3">
+              <div className="flex items-center justify-center gap-2">
+                {Object.entries(translations._config.languages).map(([code, meta]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => handleLangChange(code)}
+                    className={`p-1 rounded transition-opacity cursor-pointer ${
+                      lang === code
+                        ? 'ring-1 ring-white/40 opacity-100'
+                        : 'opacity-40 hover:opacity-80'
+                    }`}
+                    title={meta.label}
+                  >
+                    <img src={meta.flag} alt={meta.label} className="h-4 w-6 object-cover rounded-[2px]" />
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-zinc-500 text-center">
+                {t('privacy_login_note')}{' '}
                 <button
-                  key={code}
                   type="button"
-                  onClick={() => handleLangChange(code)}
-                  className={`p-1 rounded transition-opacity cursor-pointer ${
-                    lang === code
-                      ? 'ring-1 ring-white/40 opacity-100'
-                      : 'opacity-40 hover:opacity-80'
-                  }`}
-                  title={meta.label}
+                  onClick={() => setShowPrivacy(true)}
+                  className="text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
                 >
-                  <img src={meta.flag} alt={meta.label} className="h-4 w-6 object-cover rounded-[2px]" />
+                  {t('privacy_link')}
                 </button>
-              ))}
+                .
+              </p>
             </div>
           </div>
         </div>
+        {showPrivacy && <PrivacyModal t={t} onClose={() => setShowPrivacy(false)} />}
       </div>
     );
   }
@@ -600,11 +623,12 @@ export default function App() {
 
   const allAccessibleLeagues = [
     ...myLeagues,
-    ...publicLeagues.filter((p) => !myLeagues.some((m) => m.id === p.id)),
+    ...allLeagues.filter((p) => !myLeagues.some((m) => m.id === p.id)),
   ];
 
   return (
     <div className="min-h-screen flex flex-col">
+      {showPrivacy && <PrivacyModal t={t} onClose={() => setShowPrivacy(false)} />}
       {/* First-time Google Onboarding OR Edit Profile Modal */}
       {authUser && profileChecked && (!profile || editingProfile) && (
         <OnboardingModal
@@ -846,6 +870,10 @@ export default function App() {
                 year={effectiveSeason.year}
                 leagueStandings={mergedGlobalStandings}
                 t={t}
+                onInspectLeague={(id) => {
+                  setActiveLeagueId(id);
+                  setActiveTab('standings');
+                }}
               />
             )}
 
@@ -915,13 +943,17 @@ export default function App() {
               <LeaguesPanel
                 user={profile}
                 myLeagues={myLeagues}
-                publicLeagues={publicLeagues}
+                allLeagues={allLeagues}
                 activeLeagueId={activeLeague?.id ?? null}
                 activeYear={year}
                 t={t}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onSelectLeague={(id) => {
                   setActiveLeagueId(id);
+                }}
+                onInspectLeague={(id) => {
+                  setActiveLeagueId(id);
+                  setActiveTab('standings');
                 }}
                 onCreateLeague={async (input: {
                   name: string;
@@ -942,7 +974,7 @@ export default function App() {
                   if (!profile) return;
                   const target = await findLeagueByInviteCode(code);
                   if (!target) throw new Error(t('err_no_league_with_code', { code }));
-                  const joined = await joinLeague(target.id, profile, t);
+                  const joined = await joinLeague(target.id, profile, t, code);
                   await refreshLeagues();
                   setActiveLeagueId(joined.id);
                 }}
@@ -1009,9 +1041,18 @@ export default function App() {
       {/* Footer */}
       <footer className="border-t border-white/5 py-4 px-4 text-center text-[11px] text-zinc-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>
-            🏁 {t('app_title')} · {t('season_year', { year })} · {t('data_source')}
-          </span>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+            <span>
+              🏁 {t('app_title')} · {t('season_year', { year })} · {t('data_source')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowPrivacy(true)}
+              className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
+            >
+              {t('privacy_link')}
+            </button>
+          </div>
           <div className="flex items-center gap-3 md:hidden">
             {Object.entries(translations._config.languages).map(([code, meta]) => (
               <button

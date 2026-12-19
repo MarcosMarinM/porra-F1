@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -9,6 +9,7 @@ import {
   Minus,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   UserMinus,
   X,
@@ -25,11 +26,12 @@ import { PilotCodeBadge } from './DriverBadge';
 interface LeaguesPanelProps {
   user: UserProfile | null;
   myLeagues: League[];
-  publicLeagues: League[];
+  allLeagues: League[];
   activeLeagueId: string | null;
   activeYear: number;
   t: TranslateFn;
   onSelectLeague: (leagueId: string) => void;
+  onInspectLeague: (leagueId: string) => void;
   onCreateLeague: (input: {
     name: string;
     description: string;
@@ -130,7 +132,7 @@ const DeleteLeagueModal: React.FC<{
             {t('delete_modal_warning', {
               name: league.name,
               count: league.memberCount,
-              code: league.inviteCode,
+              code: league.inviteCode || '—',
             })}
           </div>
 
@@ -205,11 +207,12 @@ const DeleteLeagueModal: React.FC<{
 export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   user,
   myLeagues,
-  publicLeagues,
+  allLeagues,
   activeLeagueId,
   activeYear,
   t,
   onSelectLeague,
+  onInspectLeague,
   onCreateLeague,
   onJoinByCode,
   onJoinPublic,
@@ -226,17 +229,20 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<League | null>(null);
 
+  const [dirFilter, setDirFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [dirSort, setDirSort] = useState<'popular' | 'recent' | 'alpha'>('popular');
+  const [dirSearch, setDirSearch] = useState('');
+
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<LeagueVisibility>('private');
   const [maxPlayers, setMaxPlayers] = useState<number>(10);
   const [parcFerme, setParcFerme] = useState<boolean>(true);
   const [similarityRuleEnabled, setSimilarityRuleEnabled] = useState<boolean>(true);
-  const [allowGuestSpectators, setAllowGuestSpectators] = useState<boolean>(true);
 
   const activeLeague =
     myLeagues.find((l) => l.id === activeLeagueId) ??
-    publicLeagues.find((l) => l.id === activeLeagueId) ??
+    allLeagues.find((l) => l.id === activeLeagueId) ??
     null;
   const isActiveAdmin = Boolean(user && activeLeague && activeLeague.adminUid === user.uid);
   const createCanUseSimilarity = canLeagueUseSimilarityRule({
@@ -244,6 +250,32 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
     maxPlayers: visibility === 'public' ? null : maxPlayers,
   });
   const activeCanUseSimilarity = activeLeague ? canLeagueUseSimilarityRule(activeLeague) : false;
+
+  const filteredDirectory = useMemo(() => {
+    const q = dirSearch.trim().toLowerCase();
+    const filtered = allLeagues.filter((l) => {
+      if (dirFilter !== 'all' && l.visibility !== dirFilter) return false;
+      if (q && !l.name.toLowerCase().includes(q) && !l.description.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (dirSort === 'alpha') {
+        return a.name.localeCompare(b.name);
+      }
+      if (dirSort === 'recent') {
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      }
+      // 'popular' (default): most players -> public first on ties -> most recently active -> A-Z
+      if (b.memberCount !== a.memberCount) return b.memberCount - a.memberCount;
+      if (a.visibility !== b.visibility) return a.visibility === 'public' ? -1 : 1;
+      const upd = (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      if (upd !== 0) return upd;
+      return a.name.localeCompare(b.name);
+    });
+  }, [allLeagues, dirFilter, dirSort, dirSearch]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,7 +299,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
         maxPlayers: finalMax,
         parcFerme,
         similarityRuleEnabled: allowSim ? similarityRuleEnabled : false,
-        allowGuestSpectators: visibility === 'public' ? true : allowGuestSpectators,
+        allowGuestSpectators: true,
         seasonYear: activeYear,
       });
       setName('');
@@ -559,21 +591,6 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                 onChange={setSimilarityRuleEnabled}
               />
             </div>
-
-            {/* Guest spectators */}
-            {visibility === 'private' && (
-              <div className="py-4 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    {t('league_spectators_title')}
-                  </div>
-                  <div className="text-xs text-zinc-400 mt-0.5">
-                    {t('league_spectators_desc')}
-                  </div>
-                </div>
-                <Switch checked={allowGuestSpectators} onChange={setAllowGuestSpectators} />
-              </div>
-            )}
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
@@ -663,29 +680,31 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-mono-f1 text-xs text-zinc-400">{league.inviteCode}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        copyInviteLink(league);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
-                    >
-                      {copiedId === league.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>{t('copied_btn')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>{t('invite_btn')}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                  {league.inviteCode && (
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono-f1 text-xs text-zinc-400">{league.inviteCode}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          copyInviteLink(league);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
+                      >
+                        {copiedId === league.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{t('copied_btn')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{t('invite_btn')}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -906,30 +925,93 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
         </section>
       )}
 
-      {/* Public Leagues Directory */}
+      {/* Unified Leagues Directory (Public & Private — all standings viewable read-only) */}
       <section className="space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          {t('public_leagues_title', { count: publicLeagues.length })}
-        </h3>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
+            {t('leagues_directory_title', { count: filteredDirectory.length })}
+          </h3>
 
-        {publicLeagues.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="f1-segmented">
+              {(
+                [
+                  { id: 'all', label: t('leagues_filter_all') },
+                  { id: 'public', label: t('leagues_filter_public') },
+                  { id: 'private', label: t('leagues_filter_private') },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setDirFilter(f.id)}
+                  className={`px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    dirFilter === f.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={dirSort}
+              onChange={(e) => setDirSort(e.target.value as 'popular' | 'recent' | 'alpha')}
+              className="bg-[#121217] border border-white/12 rounded-md px-2.5 py-1 text-xs font-medium text-zinc-200 outline-none cursor-pointer"
+            >
+              <option value="popular" className="bg-[#121217]">
+                {t('leagues_sort_popular')}
+              </option>
+              <option value="recent" className="bg-[#121217]">
+                {t('leagues_sort_recent')}
+              </option>
+              <option value="alpha" className="bg-[#121217]">
+                {t('leagues_sort_alpha')}
+              </option>
+            </select>
+
+            {allLeagues.length > 3 && (
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={dirSearch}
+                  onChange={(e) => setDirSearch(e.target.value)}
+                  placeholder={t('leagues_search_placeholder')}
+                  className="w-40 bg-[#121217] border border-white/12 focus:border-white/30 rounded-md pl-7 pr-2.5 py-1 text-xs text-white outline-none"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {filteredDirectory.length === 0 ? (
           <div className="f1-panel py-10 px-6 text-center text-sm text-zinc-500">
-            {t('no_public_leagues')}
+            {allLeagues.length === 0 ? t('no_public_leagues') : t('no_matching_leagues')}
           </div>
         ) : (
           <div className="f1-panel divide-y divide-white/[0.06] overflow-hidden">
-            {publicLeagues.map((league) => {
+            {filteredDirectory.map((league) => {
               const joined = Boolean(user && league.memberIds.includes(user.uid));
+              const isPublic = league.visibility === 'public';
               return (
                 <div
                   key={league.id}
                   className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-bold text-white text-sm">{league.name}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
+                        {isPublic ? (
+                          <Globe className="w-3 h-3" />
+                        ) : (
+                          <Lock className="w-3 h-3" />
+                        )}
+                        {isPublic ? t('visibility_public') : t('visibility_private')}
+                      </span>
                       <span className="font-mono-f1 text-xs text-zinc-400">
-                        {league.memberCount} / ∞
+                        {league.memberCount} / {league.maxPlayers ?? '∞'}
                       </span>
                     </div>
                     {league.description && (
@@ -945,12 +1027,16 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onSelectLeague(league.id)}
+                      onClick={() => onInspectLeague(league.id)}
                       className="px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
                     >
                       {t('view_btn')}
                     </button>
-                    {!joined ? (
+                    {joined ? (
+                      <span className="text-xs font-semibold text-emerald-400 px-2">
+                        {t('joined_badge')}
+                      </span>
+                    ) : isPublic ? (
                       <button
                         type="button"
                         disabled={busy}
@@ -977,8 +1063,8 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         {t('join_btn')}
                       </button>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-400 px-2">
-                        {t('joined_badge')}
+                      <span className="text-[11px] text-zinc-500 px-1.5">
+                        {t('invite_only_badge')}
                       </span>
                     )}
                   </div>
