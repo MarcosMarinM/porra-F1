@@ -91,7 +91,7 @@ export const PilotCodeBadge: React.FC<PilotCodeBadgeProps> = ({
           referrerPolicy="no-referrer"
         />
       ) : null}
-      <span>{code.toUpperCase()}</span>
+      <span>{(code || '???').toUpperCase()}</span>
     </span>
   );
 };

@@ -205,13 +205,30 @@ export async function signOutUser(): Promise<void> {
 
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   if (isFirebaseConfigured && db) {
-    const snap = await getDoc(doc(db, 'users', uid));
-    if (!snap.exists()) return null;
-    const data = snap.data() as UserProfile;
-    return {
-      ...data,
-      isSuperAdmin: data.isSuperAdmin || isEmailSuperAdmin(data.email),
-    };
+    try {
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (!snap.exists()) return null;
+      const data = snap.data() as Partial<UserProfile>;
+      // If a legacy user doc exists from an older schema without a valid 3-letter pilotCode,
+      // treat as incomplete so the FIA Superlicencia onboarding modal upgrades it cleanly.
+      if (!data.pilotCode || !isValidPilotCode(String(data.pilotCode).toUpperCase())) {
+        return null;
+      }
+      return {
+        uid,
+        email: data.email || '',
+        displayName: data.displayName || data.pilotCode,
+        photoURL: data.photoURL ?? null,
+        pilotCode: String(data.pilotCode).toUpperCase(),
+        accentColor: data.accentColor || PILOT_ACCENT_PRESETS[0],
+        createdAt: data.createdAt || new Date().toISOString(),
+        updatedAt: data.updatedAt || new Date().toISOString(),
+        isSuperAdmin: Boolean(data.isSuperAdmin) || isEmailSuperAdmin(data.email),
+      };
+    } catch (err) {
+      console.warn('getUserProfile error:', err);
+      return null;
+    }
   }
   const st = loadDemoState();
   return st.users[uid] ?? null;
@@ -309,23 +326,29 @@ export function subscribeSeason(
     return onSnapshot(
       doc(db, 'seasons', String(year)),
       (snap) => {
+        const fallback = buildDemoSeason(year);
         if (snap.exists()) {
-          const d = snap.data() as SeasonData;
+          const d = snap.data() as Partial<SeasonData>;
           callback({
-            year: d.year ?? year,
-            calendar: d.calendar ?? [],
-            sessions: d.sessions ?? [],
-            drivers: d.drivers ?? [],
-            results: d.results ?? {},
-            overrides: d.overrides ?? {},
+            year: typeof d.year === 'number' ? d.year : year,
+            calendar: Array.isArray(d.calendar) && d.calendar.length > 0 ? d.calendar : fallback.calendar,
+            sessions: Array.isArray(d.sessions) && d.sessions.length > 0 ? d.sessions : fallback.sessions,
+            drivers: Array.isArray(d.drivers) && d.drivers.length > 0 ? d.drivers : fallback.drivers,
+            results: d.results && typeof d.results === 'object' ? d.results : {},
+            overrides: d.overrides && typeof d.overrides === 'object' ? d.overrides : {},
             updatedAt: d.updatedAt,
           });
         } else {
-          callback(buildDemoSeason(year));
+          // No season doc synced yet -> provide clean empty-results calendar + drivers
+          callback({
+            ...fallback,
+            results: {},
+          });
         }
       },
       () => {
-        callback(buildDemoSeason(year));
+        const fallback = buildDemoSeason(year);
+        callback({ ...fallback, results: {} });
       }
     );
   }
@@ -430,27 +453,55 @@ export async function saveResultOverride(
   return updatedSeason;
 }
 
+function sanitizeLeague(raw: Partial<League>, id: string): League {
+  const memberIds = Array.isArray(raw.memberIds) ? raw.memberIds : [];
+  const members = raw.members && typeof raw.members === 'object' ? raw.members : {};
+  return {
+    id,
+    name: raw.name || 'Liga F1',
+    description: raw.description || '',
+    visibility: raw.visibility === 'public' ? 'public' : 'private',
+    maxPlayers: raw.maxPlayers === undefined ? 10 : raw.maxPlayers,
+    parcFerme: Boolean(raw.parcFerme),
+    similarityRuleEnabled: raw.similarityRuleEnabled !== false,
+    allowGuestSpectators: raw.allowGuestSpectators !== false,
+    inviteCode: raw.inviteCode || 'F1-000',
+    adminUid: raw.adminUid || '',
+    seasonYear: typeof raw.seasonYear === 'number' ? raw.seasonYear : 2026,
+    memberIds,
+    members,
+    memberCount: typeof raw.memberCount === 'number' ? raw.memberCount : memberIds.length,
+    createdAt: raw.createdAt || new Date().toISOString(),
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+}
+
 // --- LEAGUES ---
 export async function listLeaguesForUser(uid?: string | null): Promise<{
   myLeagues: League[];
   publicLeagues: League[];
 }> {
   if (isFirebaseConfigured && db) {
-    const pubQ = query(collection(db, 'leagues'), where('visibility', '==', 'public'));
-    const pubSnaps = await getDocs(pubQ);
-    const publicLeagues = pubSnaps.docs
-      .map((d) => ({ ...(d.data() as League), id: d.id }))
-      .sort((a, b) => b.memberCount - a.memberCount);
+    try {
+      const pubQ = query(collection(db, 'leagues'), where('visibility', '==', 'public'));
+      const pubSnaps = await getDocs(pubQ);
+      const publicLeagues = pubSnaps.docs
+        .map((d) => sanitizeLeague(d.data() as Partial<League>, d.id))
+        .sort((a, b) => b.memberCount - a.memberCount);
 
-    let myLeagues: League[] = [];
-    if (uid) {
-      const myQ = query(collection(db, 'leagues'), where('memberIds', 'array-contains', uid));
-      const mySnaps = await getDocs(myQ);
-      myLeagues = mySnaps.docs
-        .map((d) => ({ ...(d.data() as League), id: d.id }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      let myLeagues: League[] = [];
+      if (uid) {
+        const myQ = query(collection(db, 'leagues'), where('memberIds', 'array-contains', uid));
+        const mySnaps = await getDocs(myQ);
+        myLeagues = mySnaps.docs
+          .map((d) => sanitizeLeague(d.data() as Partial<League>, d.id))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return { myLeagues, publicLeagues };
+    } catch (err) {
+      console.warn('listLeaguesForUser error:', err);
+      return { myLeagues: [], publicLeagues: [] };
     }
-    return { myLeagues, publicLeagues };
   }
 
   const st = loadDemoState();

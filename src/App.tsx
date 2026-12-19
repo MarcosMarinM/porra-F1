@@ -134,9 +134,14 @@ export default function App() {
       setAuthLoaded(true);
       if (u) {
         setGuestMode(false);
-        const prof = await getUserProfile(u.uid);
-        setProfile(prof);
-        setProfileChecked(true);
+        try {
+          const prof = await getUserProfile(u.uid);
+          setProfile(prof);
+        } catch {
+          setProfile(null);
+        } finally {
+          setProfileChecked(true);
+        }
       } else {
         setProfile(null);
         setProfileChecked(true);
@@ -336,6 +341,24 @@ export default function App() {
     await refreshLeagues();
   };
 
+  // --- INITIAL LOADING SPLASH (prevents 0.1s flash before Firebase Auth resolves) ---
+  if (!authLoaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <img
+            src="https://upload.wikimedia.org/wikipedia/commons/3/33/F1.svg"
+            alt="F1"
+            className="h-8 mx-auto animate-pulse"
+          />
+          <p className="text-xs font-mono-f1 uppercase tracking-[0.25em] text-zinc-400">
+            Conectando con el paddock...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // --- LANDING / LOGIN GATE (if not signed in and not in guest mode) ---
   if (authLoaded && !authUser && !guestMode) {
     return (
@@ -375,6 +398,12 @@ export default function App() {
                 🏁 Tienes una invitación a la liga{' '}
                 <strong className="font-mono-f1 text-white">{pendingJoinCode}</strong>. Inicia
                 sesión con Google para unirte.
+              </div>
+            )}
+
+            {bannerMsg && (
+              <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/45 text-xs text-red-100">
+                {bannerMsg}
               </div>
             )}
 

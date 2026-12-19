@@ -27,7 +27,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const suggested =
     initialCode ||
     (
-      displayName
+      (displayName || 'PILOTO')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-zA-Z]/g, '')
