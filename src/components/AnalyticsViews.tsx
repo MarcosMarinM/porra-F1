@@ -46,6 +46,7 @@ export const EvolutionView: React.FC<{
   scored: ScoredPrediction[];
   t: TranslateFn;
 }> = ({ league, season, scored, t }) => {
+  const captureRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'cumulative' | 'positions' | 'gap'>('cumulative');
 
   const evo = useMemo(
@@ -60,29 +61,63 @@ export const EvolutionView: React.FC<{
         ? evo.positions
         : evo.gapToLeader;
 
+  const modeLabel =
+    mode === 'cumulative'
+      ? t('evo_points')
+      : mode === 'positions'
+        ? t('evo_position')
+        : t('evo_gap');
+
   return (
-    <div className="f1-panel overflow-hidden">
+    <div ref={captureRef} className="f1-panel overflow-hidden">
+      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-[0.16em] text-sm text-white">
+          {t('evolution_title').toUpperCase()} · {modeLabel.toUpperCase()}
+        </span>
+        <span className="font-mono-f1 text-xs text-zinc-400">
+          {league?.name} · {season.year}
+        </span>
+      </div>
+
       <div className="f1-panel-header px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
           {t('evolution_title')}
         </h3>
-        <div className="f1-segmented self-start">
-          {[
-            { id: 'cumulative' as const, label: t('evo_points') },
-            { id: 'positions' as const, label: t('evo_position') },
-            { id: 'gap' as const, label: t('evo_gap') },
-          ].map((m) => (
+        <div className="capture-hide flex items-center gap-3 flex-wrap">
+          <div className="f1-segmented self-start">
+            {[
+              { id: 'cumulative' as const, label: t('evo_points') },
+              { id: 'positions' as const, label: t('evo_position') },
+              { id: 'gap' as const, label: t('evo_gap') },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMode(m.id)}
+                className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                  mode === m.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {chartData.length > 0 && (
             <button
-              key={m.id}
               type="button"
-              onClick={() => setMode(m.id)}
-              className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
-                mode === m.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
-              }`}
+              onClick={() =>
+                shareOrDownloadElement(
+                  captureRef.current,
+                  `evolucion-${league?.id || 'f1'}-${season.year}-${mode}`,
+                  t('app_title')
+                )
+              }
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
             >
-              {m.label}
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('screenshot_btn')}</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -144,12 +179,14 @@ export const EvolutionView: React.FC<{
  * ========================================================================== */
 export const HeadToHeadView: React.FC<{
   league: League | null;
+  year: number;
   ranking: RankingRow[];
   scored: ScoredPrediction[];
   allBets: PredictionEntry[];
   t: TranslateFn;
   translateSession: (s: SessionType) => string;
-}> = ({ league, ranking, scored, allBets, t, translateSession }) => {
+}> = ({ league, year, ranking, scored, allBets, t, translateSession }) => {
+  const captureRef = useRef<HTMLDivElement>(null);
   const pilots = useMemo(() => {
     if (ranking.length >= 2) {
       return ranking.map((r) => ({ uid: r.uid, code: r.pilotCode }));
@@ -214,35 +251,63 @@ export const HeadToHeadView: React.FC<{
   };
 
   return (
-    <div className="f1-panel overflow-hidden">
+    <div ref={captureRef} className="f1-panel overflow-hidden">
+      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-[0.16em] text-sm text-white">
+          {t('tab_h2h').toUpperCase()}
+          {stats ? ` · ${stats.pilotA.code} VS ${stats.pilotB.code}` : ''}
+        </span>
+        <span className="font-mono-f1 text-xs text-zinc-400">
+          {league?.name} · {year}
+        </span>
+      </div>
+
       <div className="f1-panel-header px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
           {t('tab_h2h')}
         </h3>
-        <div className="flex items-center gap-2">
-          <select
-            value={uidA}
-            onChange={(e) => setUidA(e.target.value)}
-            className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 font-mono-f1 text-xs font-bold text-white outline-none"
-          >
-            {pilots.map((p) => (
-              <option key={p.uid} value={p.uid} className="bg-[#121217]">
-                {p.code}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs font-bold text-zinc-500">vs</span>
-          <select
-            value={uidB}
-            onChange={(e) => setUidB(e.target.value)}
-            className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 font-mono-f1 text-xs font-bold text-white outline-none"
-          >
-            {pilots.map((p) => (
-              <option key={p.uid} value={p.uid} className="bg-[#121217]">
-                {p.code}
-              </option>
-            ))}
-          </select>
+        <div className="capture-hide flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <select
+              value={uidA}
+              onChange={(e) => setUidA(e.target.value)}
+              className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 font-mono-f1 text-xs font-bold text-white outline-none"
+            >
+              {pilots.map((p) => (
+                <option key={p.uid} value={p.uid} className="bg-[#121217]">
+                  {p.code}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs font-bold text-zinc-500">vs</span>
+            <select
+              value={uidB}
+              onChange={(e) => setUidB(e.target.value)}
+              className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 font-mono-f1 text-xs font-bold text-white outline-none"
+            >
+              {pilots.map((p) => (
+                <option key={p.uid} value={p.uid} className="bg-[#121217]">
+                  {p.code}
+                </option>
+              ))}
+            </select>
+          </div>
+          {stats && (
+            <button
+              type="button"
+              onClick={() =>
+                shareOrDownloadElement(
+                  captureRef.current,
+                  `cara-a-cara-${stats.pilotA.code}-vs-${stats.pilotB.code}-${year}`,
+                  t('app_title')
+                )
+              }
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('screenshot_btn')}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -411,36 +476,67 @@ export const AwardsView: React.FC<{
  * ========================================================================== */
 export const HeatmapView: React.FC<{
   league: League | null;
+  year: number;
   allBets: PredictionEntry[];
   t: TranslateFn;
   translateSession: (s: SessionType) => string;
-}> = ({ league, allBets, t, translateSession }) => {
+}> = ({ league, year, allBets, t, translateSession }) => {
+  const captureRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<'all' | SessionType>('all');
   const data = useMemo(
     () => computeHeatmapData(allBets, filter, league?.members),
     [allBets, filter, league?.members]
   );
 
+  const filterLabel = filter === 'all' ? t('all_sessions') : translateSession(filter);
+
   return (
-    <div className="f1-panel overflow-hidden">
+    <div ref={captureRef} className="f1-panel overflow-hidden">
+      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-[0.16em] text-sm text-white">
+          {t('heatmap_title').toUpperCase()} · {filterLabel.toUpperCase()}
+        </span>
+        <span className="font-mono-f1 text-xs text-zinc-400">
+          {league?.name} · {year}
+        </span>
+      </div>
+
       <div className="f1-panel-header px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
           {t('heatmap_title')}
         </h3>
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as 'all' | SessionType)}
-          className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 text-xs font-medium text-white outline-none"
-        >
-          <option value="all" className="bg-[#121217]">
-            {t('all_sessions')}
-          </option>
-          {SESSION_VALUES.map((s) => (
-            <option key={s} value={s} className="bg-[#121217]">
-              {translateSession(s)}
+        <div className="capture-hide flex items-center gap-3 flex-wrap">
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as 'all' | SessionType)}
+            className="bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-1 text-xs font-medium text-white outline-none"
+          >
+            <option value="all" className="bg-[#121217]">
+              {t('all_sessions')}
             </option>
-          ))}
-        </select>
+            {SESSION_VALUES.map((s) => (
+              <option key={s} value={s} className="bg-[#121217]">
+                {translateSession(s)}
+              </option>
+            ))}
+          </select>
+          {data.pilots.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                shareOrDownloadElement(
+                  captureRef.current,
+                  `heatmap-${league?.id || 'f1'}-${year}`,
+                  t('app_title')
+                )
+              }
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('screenshot_btn')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="p-5">

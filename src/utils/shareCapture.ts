@@ -18,11 +18,13 @@ export async function shareOrDownloadElement(
       return !node.classList.contains('capture-hide');
     };
 
+    const needsFullWidth = element.scrollWidth > element.clientWidth + 4;
     const options = {
       backgroundColor: '#0e0e13',
       pixelRatio: 2,
       cacheBust: true,
       filter,
+      ...(needsFullWidth ? { width: element.scrollWidth + 40 } : {}),
     };
 
     // Try native Web Share API with File (works great on mobile Safari/Chrome -> WhatsApp!)

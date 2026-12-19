@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Calendar, Medal, Trophy } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Calendar, Medal, Share2, Trophy } from 'lucide-react';
 import { getAvailableYears, getCurrentRealYear } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
 import { computeRanking, scoreAllPredictions } from '../domain/scoring';
 import type { League, RankingRow, SeasonData, SessionBetsDoc } from '../domain/types';
 import { loadAllLeagueBets, loadSeason } from '../services/dataService';
+import { shareOrDownloadElement } from '../utils/shareCapture';
 import { PilotCodeBadge } from './DriverBadge';
 
 interface PalmaresViewProps {
@@ -28,6 +29,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
   t,
   onSelectYear,
 }) => {
+  const captureRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [allBetsDocs, setAllBetsDocs] = useState<SessionBetsDoc[]>([]);
   const [seasonsMap, setSeasonsMap] = useState<Record<number, SeasonData>>({});
@@ -198,11 +200,38 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
         </div>
       )}
 
-      {/* All-Time Hall of Fame Table */}
-      <section className="space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          {t('palmares_alltime_title', { league: league.name })}
-        </h3>
+      {/* Shareable Hall of Fame + Season-by-Season Palmares */}
+      <div ref={captureRef} className="space-y-8">
+        <div className="capture-only items-center justify-between pb-3 border-b border-[#e10600]">
+          <span className="font-bold tracking-[0.16em] text-sm text-white">
+            {t('tab_palmares').toUpperCase()} · {t('app_title')}
+          </span>
+          <span className="font-mono-f1 text-xs text-zinc-400">{league.name}</span>
+        </div>
+
+        {/* All-Time Hall of Fame Table */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
+              {t('palmares_alltime_title', { league: league.name })}
+            </h3>
+            {allTimeTable.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  shareOrDownloadElement(
+                    captureRef.current,
+                    `palmares-${league.id}`,
+                    t('app_title')
+                  )
+                }
+                className="capture-hide inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>{t('screenshot_btn')}</span>
+              </button>
+            )}
+          </div>
 
         {allTimeTable.length === 0 ? (
           <div className="f1-panel py-12 px-6 text-center text-sm text-zinc-500">
@@ -312,7 +341,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectYear(s.year, 'standings')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300 hover:text-white self-start md:self-center cursor-pointer"
+                className="capture-hide inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300 hover:text-white self-start md:self-center cursor-pointer"
               >
                 <span>{t('palmares_explore_year', { year: s.year })}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -321,6 +350,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 };

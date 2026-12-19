@@ -832,6 +832,7 @@ export default function App() {
             {activeTab === 'h2h' && (
               <HeadToHeadView
                 league={activeLeague}
+                year={effectiveSeason.year}
                 ranking={ranking}
                 scored={scored}
                 allBets={visibleBetsForStats}
@@ -855,6 +856,7 @@ export default function App() {
             {activeTab === 'heatmap' && (
               <HeatmapView
                 league={activeLeague}
+                year={effectiveSeason.year}
                 allBets={visibleBetsForStats}
                 t={t}
                 translateSession={trSession}
