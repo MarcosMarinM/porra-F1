@@ -65,7 +65,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   photoURL?: string | null;
-  pilotCode: string; // 3 uppercase letters /^[A-Z]{3}$/
+  pilotCode: string; // 3 uppercase letters /^[A-ZÑ]{3}$/
   accentColor: string; // #RRGGBB
   createdAt: string;
   updatedAt: string;
@@ -106,7 +106,7 @@ export interface League {
 
 export interface PredictionEntry {
   uid: string;
-  pilotCode: string; // cosmetic 3-letter code snapshot
+  pilotCode: string; // 3-letter pilot code snapshot
   gp: string;
   sesion: SessionType;
   p1: string;

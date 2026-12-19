@@ -46,6 +46,7 @@ import {
   findLeagueByInviteCode,
   getUserProfile,
   importGoogleSheetCsv,
+  isPilotCodeAvailable,
   joinLeague,
   linkLegacySeatAdmin,
   listLeaguesForUser,
@@ -451,16 +452,19 @@ export default function App() {
     displayName: string;
   }) => {
     if (!authUser) return;
-    const saved = await saveUserProfile({
-      uid: authUser.uid,
-      email: authUser.email,
-      displayName: data.displayName,
-      photoURL: authUser.photoURL,
-      pilotCode: data.pilotCode,
-      accentColor: data.accentColor,
-      createdAt: profile?.createdAt,
-      isSuperAdmin: profile?.isSuperAdmin,
-    });
+    const saved = await saveUserProfile(
+      {
+        uid: authUser.uid,
+        email: authUser.email,
+        displayName: data.displayName,
+        photoURL: null,
+        pilotCode: data.pilotCode,
+        accentColor: data.accentColor,
+        createdAt: profile?.createdAt,
+        isSuperAdmin: profile?.isSuperAdmin,
+      },
+      t
+    );
     setProfile(saved);
     setEditingProfile(false);
     await refreshLeagues();
@@ -606,11 +610,11 @@ export default function App() {
         <OnboardingModal
           email={authUser.email}
           displayName={profile?.displayName ?? authUser.displayName}
-          photoURL={authUser.photoURL}
           initialCode={profile?.pilotCode}
           initialColor={profile?.accentColor}
           isEdit={Boolean(profile)}
           t={t}
+          checkCodeAvailable={(code) => isPilotCodeAvailable(code, authUser.uid)}
           onCancel={profile ? () => setEditingProfile(false) : undefined}
           onSave={handleSaveProfile}
         />
@@ -784,6 +788,7 @@ export default function App() {
               <PredictionBuilder
                 user={profile}
                 league={activeLeague}
+                myLeagues={myLeagues}
                 season={effectiveSeason}
                 sessionBets={normalizedSessionBets}
                 t={t}
@@ -791,15 +796,34 @@ export default function App() {
                 translateSession={trSession}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onJoinLeague={() => setActiveTab('leagues')}
-                onSubmit={async (params) => {
+                onSubmit={async ({ targetLeagueIds, ...params }) => {
                   if (!profile || !activeLeague) throw new Error(t('err_signin_league_first'));
-                  return await submitPrediction({
-                    league: activeLeague,
-                    user: profile,
-                    year: effectiveSeason.year,
-                    t,
-                    ...params,
-                  });
+                  const targetLeagues = myLeagues.filter((l) => targetLeagueIds.includes(l.id));
+                  if (targetLeagues.length === 0) targetLeagues.push(activeLeague);
+
+                  let succeeded = 0;
+                  let anyUpdated = false;
+                  const failed: Array<{ leagueName: string; reason: string }> = [];
+
+                  for (const target of targetLeagues) {
+                    try {
+                      const res = await submitPrediction({
+                        league: target,
+                        user: profile,
+                        year: effectiveSeason.year,
+                        t,
+                        ...params,
+                      });
+                      succeeded++;
+                      if (res.updated) anyUpdated = true;
+                    } catch (err: unknown) {
+                      failed.push({
+                        leagueName: target.name,
+                        reason: (err as Error).message,
+                      });
+                    }
+                  }
+                  return { succeeded, updated: anyUpdated, failed };
                 }}
               />
             )}

@@ -101,11 +101,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       {/* Left: F1 Timing Tower Mundial */}
       <div className="lg:col-span-5">
         <div ref={leaderboardRef} className="f1-panel overflow-hidden">
-          <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-            <span className="font-bold tracking-[0.16em] text-sm text-white">
+          <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+            <span className="font-bold tracking-wider text-sm text-white leading-snug">
               {t('app_title')}
             </span>
-            <span className="font-mono-f1 text-xs text-zinc-400">
+            <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
               {league?.name} · {season.year}
             </span>
           </div>
@@ -253,11 +253,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       {/* Right: GP Breakdown */}
       <div className="lg:col-span-7">
         <div ref={breakdownRef} className="f1-panel overflow-hidden">
-          <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-            <span className="font-bold tracking-[0.16em] text-sm text-white">
+          <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+            <span className="font-bold tracking-wider text-sm text-white leading-snug">
               {t('analysis_capture_prefix')} · {selectedGp.toUpperCase()}
             </span>
-            <span className="font-mono-f1 text-xs text-zinc-400">{league?.name}</span>
+            <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
+              {league?.name}
+            </span>
           </div>
 
           <div className="f1-panel-header px-5 py-3.5 flex items-center justify-between">

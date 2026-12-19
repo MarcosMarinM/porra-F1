@@ -202,11 +202,13 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
 
       {/* Shareable Hall of Fame + Season-by-Season Palmares */}
       <div ref={captureRef} className="space-y-8">
-        <div className="capture-only items-center justify-between pb-3 border-b border-[#e10600]">
-          <span className="font-bold tracking-[0.16em] text-sm text-white">
+        <div className="capture-only items-center justify-between gap-6 pb-3.5 border-b border-[#e10600]">
+          <span className="font-bold tracking-wider text-sm text-white leading-snug">
             {t('tab_palmares').toUpperCase()} · {t('app_title')}
           </span>
-          <span className="font-mono-f1 text-xs text-zinc-400">{league.name}</span>
+          <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
+            {league.name}
+          </span>
         </div>
 
         {/* All-Time Hall of Fame Table */}

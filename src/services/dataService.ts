@@ -238,17 +238,38 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   return st.users[uid] ?? null;
 }
 
+export async function isPilotCodeAvailable(rawCode: string, currentUid?: string): Promise<boolean> {
+  const code = rawCode.trim().toUpperCase();
+  if (!isValidPilotCode(code)) return false;
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDoc(doc(db, 'pilot_codes', code));
+      if (!snap.exists()) return true;
+      const owner = (snap.data() as { uid?: string })?.uid;
+      return Boolean(currentUid && owner === currentUid);
+    } catch {
+      return true;
+    }
+  }
+  const st = loadDemoState();
+  return !Object.values(st.users).some(
+    (u) => u.pilotCode.toUpperCase() === code && u.uid !== currentUid
+  );
+}
+
 export async function saveUserProfile(
-  profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> & { createdAt?: string }
+  profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> & { createdAt?: string },
+  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v)
 ): Promise<UserProfile> {
   const code = profile.pilotCode.trim().toUpperCase();
   if (!isValidPilotCode(code)) {
-    throw new Error('El código de piloto debe tener exactamente 3 letras mayúsculas (ej. MRM).');
+    throw new Error(t('profile_code_invalid'));
   }
   const now = new Date().toISOString();
   const full: UserProfile = {
     ...profile,
     pilotCode: code,
+    photoURL: null,
     accentColor: profile.accentColor || PILOT_ACCENT_PRESETS[0],
     createdAt: profile.createdAt || now,
     updatedAt: now,
@@ -256,8 +277,44 @@ export async function saveUserProfile(
   };
 
   if (isFirebaseConfigured && db) {
-    await setDoc(doc(db, 'users', full.uid), full, { merge: true });
-    // Propagate cosmetic pilotCode & accentColor to leagues where user is a member
+    const firestore = db;
+    const userRef = doc(firestore, 'users', full.uid);
+    const newCodeRef = doc(firestore, 'pilot_codes', code);
+
+    await runTransaction(firestore, async (tx) => {
+      const [userSnap, newCodeSnap] = await Promise.all([tx.get(userRef), tx.get(newCodeRef)]);
+      if (newCodeSnap.exists()) {
+        const ownerUid = (newCodeSnap.data() as { uid?: string })?.uid;
+        if (ownerUid && ownerUid !== full.uid) {
+          throw new Error(t('err_pilot_code_taken', { code }));
+        }
+      }
+
+      const prevCode = userSnap.exists()
+        ? String((userSnap.data() as Partial<UserProfile>).pilotCode || '').toUpperCase()
+        : '';
+
+      let shouldDeleteOldCode = false;
+      const oldCodeRef =
+        prevCode && prevCode !== code && isValidPilotCode(prevCode)
+          ? doc(firestore, 'pilot_codes', prevCode)
+          : null;
+      if (oldCodeRef) {
+        const oldCodeSnap = await tx.get(oldCodeRef);
+        if (oldCodeSnap.exists() && (oldCodeSnap.data() as { uid?: string })?.uid === full.uid) {
+          shouldDeleteOldCode = true;
+        }
+      }
+
+      // All reads done — now perform atomic writes
+      tx.set(newCodeRef, { uid: full.uid, updatedAt: now });
+      if (shouldDeleteOldCode && oldCodeRef) {
+        tx.delete(oldCodeRef);
+      }
+      tx.set(userRef, full, { merge: true });
+    });
+
+    // Propagate pilotCode & accentColor to leagues where user is a member
     const q = query(collection(db, 'leagues'), where('memberIds', 'array-contains', full.uid));
     const snaps = await getDocs(q);
     for (const d of snaps.docs) {
@@ -269,7 +326,7 @@ export async function saveUserProfile(
             ...existingMember,
             pilotCode: full.pilotCode,
             displayName: full.displayName,
-            photoURL: full.photoURL ?? null,
+            photoURL: null,
             accentColor: full.accentColor,
           },
           updatedAt: now,
@@ -280,6 +337,12 @@ export async function saveUserProfile(
   }
 
   const st = loadDemoState();
+  const conflict = Object.values(st.users).find(
+    (u) => u.pilotCode.toUpperCase() === code && u.uid !== full.uid
+  );
+  if (conflict) {
+    throw new Error(t('err_pilot_code_taken', { code }));
+  }
   st.users[full.uid] = full;
   for (const l of st.leagues) {
     if (l.members[full.uid]) {

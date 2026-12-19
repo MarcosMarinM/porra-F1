@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { isValidPilotCode, PILOT_ACCENT_PRESETS } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
@@ -12,46 +12,91 @@ interface OnboardingModalProps {
   initialColor?: string;
   isEdit?: boolean;
   t: TranslateFn;
+  checkCodeAvailable?: (code: string) => Promise<boolean>;
   onCancel?: () => void;
   onSave: (data: { pilotCode: string; accentColor: string; displayName: string }) => Promise<void>;
+}
+
+function sanitizePilotInput(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-ZÑ]/g, '')
+    .slice(0, 3);
+}
+
+function suggestCodeFromName(displayName: string): string {
+  // Preserve Ñ while stripping diacritics from vowels (Á -> A, É -> E, etc.)
+  const protectedEnye = (displayName || 'PILOTO')
+    .replace(/ñ/g, '__ENYE__')
+    .replace(/Ñ/g, '__ENYE__')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/__ENYE__/g, 'Ñ')
+    .toUpperCase()
+    .replace(/[^A-ZÑ]/g, '');
+  return (protectedEnye + 'F1X').replace(/[^A-ZÑ]/g, '').slice(0, 3);
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   email,
   displayName,
-  photoURL,
   initialCode = '',
   initialColor = PILOT_ACCENT_PRESETS[0],
   isEdit = false,
   t,
+  checkCodeAvailable,
   onCancel,
   onSave,
 }) => {
-  const suggested =
-    initialCode ||
-    (
-      (displayName || 'PILOTO')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-zA-Z]/g, '')
-        .toUpperCase() + 'F1X'
-    )
-      .replace(/[^A-Z]/g, '')
-      .slice(0, 3);
+  const suggested = initialCode ? sanitizePilotInput(initialCode) : suggestCodeFromName(displayName);
 
-  const [code, setCode] = useState(suggested.slice(0, 3));
+  const [code, setCode] = useState(suggested);
   const [name, setName] = useState(displayName);
   const [color, setColor] = useState(initialColor);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<'idle' | 'checking' | 'available' | 'taken'>(
+    'idle'
+  );
 
-  const cleanCode = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  const cleanCode = sanitizePilotInput(code);
   const valid = isValidPilotCode(cleanCode);
+  const initialClean = sanitizePilotInput(initialCode);
+
+  useEffect(() => {
+    if (!valid || !checkCodeAvailable) {
+      setAvailability('idle');
+      return;
+    }
+    if (initialClean && cleanCode === initialClean) {
+      setAvailability('available');
+      return;
+    }
+    let cancelled = false;
+    setAvailability('checking');
+    const timer = window.setTimeout(() => {
+      checkCodeAvailable(cleanCode)
+        .then((ok) => {
+          if (!cancelled) setAvailability(ok ? 'available' : 'taken');
+        })
+        .catch(() => {
+          if (!cancelled) setAvailability('idle');
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cleanCode, valid, initialClean, checkCodeAvailable]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!valid) {
       setError(t('profile_code_invalid'));
+      return;
+    }
+    if (availability === 'taken') {
+      setError(t('err_pilot_code_taken', { code: cleanCode }));
       return;
     }
     setSaving(true);
@@ -100,24 +145,36 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 type="text"
                 value={cleanCode}
                 onChange={(e) => {
-                  setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3));
+                  setCode(sanitizePilotInput(e.target.value));
                   setError(null);
                 }}
                 maxLength={3}
                 placeholder="MRM"
                 autoFocus
-                className="w-28 text-center font-mono-f1 text-2xl font-bold tracking-[0.22em] uppercase bg-[#0b0b0e] border border-white/15 focus:border-white/40 rounded-md py-2 text-white outline-none"
+                className={`w-28 text-center font-mono-f1 text-2xl font-bold tracking-[0.22em] uppercase bg-[#0b0b0e] border rounded-md py-2 text-white outline-none ${
+                  availability === 'taken'
+                    ? 'border-red-500/70'
+                    : availability === 'available'
+                      ? 'border-emerald-500/50'
+                      : 'border-white/15 focus:border-white/40'
+                }`}
               />
               <div className="flex items-center gap-2 text-xs text-zinc-400">
                 <span>{t('profile_preview')}</span>
-                <PilotCodeBadge
-                  code={cleanCode.padEnd(3, '_')}
-                  accentColor={color}
-                  photoURL={photoURL}
-                  size="md"
-                />
+                <PilotCodeBadge code={cleanCode.padEnd(3, '_')} accentColor={color} size="md" />
               </div>
             </div>
+            {availability === 'taken' && (
+              <p className="text-xs text-red-400 mt-2">
+                {t('err_pilot_code_taken', { code: cleanCode })}
+              </p>
+            )}
+            {availability === 'available' && cleanCode !== initialClean && (
+              <p className="text-xs text-emerald-400 mt-2 inline-flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                <span>{t('profile_code_available')}</span>
+              </p>
+            )}
             <p className="text-xs text-zinc-500 mt-2">{t('profile_code_help')}</p>
           </div>
 
@@ -164,7 +221,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
           <button
             type="submit"
-            disabled={!valid || saving}
+            disabled={!valid || saving || availability === 'taken'}
             className="w-full py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-40 text-white font-semibold text-sm transition-colors cursor-pointer"
           >
             {saving

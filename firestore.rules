@@ -11,7 +11,21 @@ rules_version = '2';
 //   Calendar, drivers, official results, overrides, and sessionLocks map.
 //
 // Collection: users/{uid}
-//   User profile (pilotCode ^[A-Z]{3}$, displayName, email, accentColor, isSuperAdmin).
+//   User profile (pilotCode ^[A-ZÑ]{3}$, displayName, email, photoURL, accentColor,
+//   createdAt, updatedAt, isSuperAdmin).
+//   Global uniqueness invariant: creating or updating users/{uid} requires atomically
+//   owning pilot_codes/{pilotCode} after the transaction (via existsAfter/getAfter) and
+//   releasing any previous owned pilot_codes/{oldCode} on pilotCode change.
+//
+// Collection: pilot_codes/{code}
+//   Document ID: 3-letter uppercase pilot code (^[A-ZÑ]{3}$)
+//   Global uniqueness reservation map (no PII).
+//   Fields (all required; strict schema):
+//     - uid: string (1..128 chars, == request.auth.uid for non-super-admins, immutable on update)
+//     - updatedAt: string (1..64 chars, ISO 8601 timestamp)
+//   Anti-squatting invariant: non-super-admins can only reserve/update a code matching
+//   their post-transaction users/{uid}.pilotCode and can only delete a code once their
+//   post-transaction users/{uid}.pilotCode no longer points to it.
 //
 // Collection: leagues/{leagueId}
 //   League metadata, membership (memberIds, members, memberCount), and settings.
@@ -43,7 +57,53 @@ service cloud.firestore {
     }
 
     function isValidPilotCode(code) {
-      return code is string && code.matches('^[A-Z]{3}$');
+      return code is string && code.matches('^[A-ZÑ]{3}$');
+    }
+
+    function isValidPilotCodeReservation(data, code) {
+      return isValidPilotCode(code)
+        && data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    function ownsPilotCodeAfter(uid, code) {
+      let reservationPath = /databases/$(database)/documents/pilot_codes/$(code);
+      return existsAfter(reservationPath)
+        && 'uid' in getAfter(reservationPath).data
+        && getAfter(reservationPath).data.uid == uid;
+    }
+
+    function releasedPreviousPilotCodeAfter(uid) {
+      return !('pilotCode' in resource.data)
+        || !isValidPilotCode(resource.data.pilotCode)
+        || resource.data.pilotCode == request.resource.data.pilotCode
+        || !ownsPilotCodeAfter(uid, resource.data.pilotCode);
+    }
+
+    function userUsesPilotCodeAfter(uid, code) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return existsAfter(userPath)
+        && 'pilotCode' in getAfter(userPath).data
+        && getAfter(userPath).data.pilotCode == code;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return 'pilotCode' in data
+        && isValidPilotCode(data.pilotCode)
+        && (!('uid' in data) || data.uid == uid)
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 32))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64) || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64) || data.updatedAt is timestamp)
+        && (!('isSuperAdmin' in data) || (data.isSuperAdmin is bool && (data.isSuperAdmin == false || isSuperAdmin())));
     }
 
     function isSuperAdmin() {
@@ -154,14 +214,72 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // --- USER PROFILES (Google Auth + cosmetic 3-letter uppercase pilot code) ---
+    // --- USER PROFILES (Google Auth + globally unique 3-letter uppercase pilot code) ---
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn()
+
+      allow create: if isSignedIn()
         && request.auth.uid == uid
-        && isValidPilotCode(request.resource.data.pilotCode)
-        && (!('isSuperAdmin' in request.resource.data) || request.resource.data.isSuperAdmin == false || isSuperAdmin());
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'pilotCode',
+          'accentColor', 'createdAt', 'updatedAt', 'isSuperAdmin'
+        ])
+        && isValidUserProfile(request.resource.data, uid)
+        && ownsPilotCodeAfter(uid, request.resource.data.pilotCode);
+
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'pilotCode',
+          'accentColor', 'createdAt', 'updatedAt', 'isSuperAdmin'
+        ])
+        && isValidUserProfile(request.resource.data, uid)
+        && (!('uid' in resource.data) || 'uid' in request.resource.data)
+        && (
+          !('createdAt' in resource.data)
+          || !('pilotCode' in resource.data)
+          || !isValidPilotCode(resource.data.pilotCode)
+          || ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt)
+        )
+        && ownsPilotCodeAfter(uid, request.resource.data.pilotCode)
+        && releasedPreviousPilotCodeAfter(uid);
+
       allow delete: if isSuperAdmin();
+    }
+
+    // --- PILOT CODE RESERVATIONS (Global uniqueness lock for 3-letter pilot codes) ---
+    match /pilot_codes/{code} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidPilotCodeReservation(request.resource.data, code)
+        && (
+          (
+            request.resource.data.uid == request.auth.uid
+            && userUsesPilotCodeAfter(request.auth.uid, code)
+          )
+          || isSuperAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidPilotCodeReservation(request.resource.data, code)
+        && (
+          (
+            resource.data.uid == request.auth.uid
+            && request.resource.data.uid == resource.data.uid
+            && userUsesPilotCodeAfter(request.auth.uid, code)
+          )
+          || isSuperAdmin()
+        );
+
+      allow delete: if isSignedIn()
+        && (
+          (
+            resource.data.uid == request.auth.uid
+            && !userUsesPilotCodeAfter(request.auth.uid, code)
+          )
+          || isSuperAdmin()
+        );
     }
 
     // --- LEAGUES (Public unlimited & Private capped, per-league admin controls) ---

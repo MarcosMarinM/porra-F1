@@ -63,8 +63,13 @@
 
 .capture-active .capture-only {
   display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  line-height: 1.35;
 }
 
+.capture-active .f1-panel-header,
 .capture-active .capture-hide {
   display: none !important;
 }

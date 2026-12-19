@@ -228,5 +228,5 @@ export function canLeagueUseSimilarityRule(league: {
 }
 
 export function isValidPilotCode(code: string): boolean {
-  return /^[A-Z]{3}$/.test(code);
+  return /^[A-ZÑ]{3}$/.test(code);
 }

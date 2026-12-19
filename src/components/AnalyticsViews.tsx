@@ -70,11 +70,11 @@ export const EvolutionView: React.FC<{
 
   return (
     <div ref={captureRef} className="f1-panel overflow-hidden">
-      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-        <span className="font-bold tracking-[0.16em] text-sm text-white">
+      <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-wider text-sm text-white leading-snug">
           {t('evolution_title').toUpperCase()} · {modeLabel.toUpperCase()}
         </span>
-        <span className="font-mono-f1 text-xs text-zinc-400">
+        <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
           {league?.name} · {season.year}
         </span>
       </div>
@@ -252,12 +252,12 @@ export const HeadToHeadView: React.FC<{
 
   return (
     <div ref={captureRef} className="f1-panel overflow-hidden">
-      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-        <span className="font-bold tracking-[0.16em] text-sm text-white">
+      <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-wider text-sm text-white leading-snug">
           {t('tab_h2h').toUpperCase()}
           {stats ? ` · ${stats.pilotA.code} VS ${stats.pilotB.code}` : ''}
         </span>
-        <span className="font-mono-f1 text-xs text-zinc-400">
+        <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
           {league?.name} · {year}
         </span>
       </div>
@@ -398,11 +398,11 @@ export const AwardsView: React.FC<{
 
   return (
     <div ref={captureRef} className="f1-panel overflow-hidden">
-      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-        <span className="font-bold tracking-[0.16em] text-sm text-white">
+      <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-wider text-sm text-white leading-snug">
           {t('awards_capture_prefix')} · {t('app_title')}
         </span>
-        <span className="font-mono-f1 text-xs text-zinc-400">
+        <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
           {league?.name} · {season.year}
         </span>
       </div>
@@ -492,11 +492,11 @@ export const HeatmapView: React.FC<{
 
   return (
     <div ref={captureRef} className="f1-panel overflow-hidden">
-      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-        <span className="font-bold tracking-[0.16em] text-sm text-white">
+      <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-wider text-sm text-white leading-snug">
           {t('heatmap_title').toUpperCase()} · {filterLabel.toUpperCase()}
         </span>
-        <span className="font-mono-f1 text-xs text-zinc-400">
+        <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
           {league?.name} · {year}
         </span>
       </div>
@@ -636,11 +636,13 @@ export const HistoryView: React.FC<{
 
   return (
     <div ref={captureRef} className="f1-panel overflow-hidden">
-      <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
-        <span className="font-bold tracking-[0.16em] text-sm text-white">
+      <div className="capture-only items-center justify-between gap-6 pb-3.5 mb-3 border-b border-[#e10600]">
+        <span className="font-bold tracking-wider text-sm text-white leading-snug">
           {gp.toUpperCase()} · {translateSession(sesion).toUpperCase()}
         </span>
-        <span className="font-mono-f1 text-xs text-zinc-400">{league?.name}</span>
+        <span className="font-mono-f1 text-xs text-zinc-400 shrink-0 whitespace-nowrap">
+          {league?.name}
+        </span>
       </div>
 
       <div className="f1-panel-header px-5 py-3.5 flex items-center justify-between">

@@ -87,9 +87,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Error al inicial sesión con Google.',
   },
   edit_pilot_code_title: {
-    es: 'Editar código cosmético de 3 letras',
-    ca: 'Editar codi cosmètic de 3 lletres',
-    ext: 'Edital códigu cosméticu de 3 letras',
+    es: 'Editar código de piloto',
+    ca: 'Editar codi de pilot',
+    ext: 'Edital códigu de pilotu',
   },
   close_btn: { es: 'Cerrar', ca: 'Tancar', ext: 'Cerral' },
   cancel_btn: { es: 'Cancelar', ca: 'Cancel·lar', ext: 'Cancelal' },
@@ -164,7 +164,29 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   mazepin_prize: { es: 'Premio Mazepin', ca: 'Premi Mazepin', ext: 'Premiu Mazepin' },
   submit_btn: { es: 'ENVIAR PORRA', ca: 'ENVIAR PORRA', ext: 'ENVIAL PORRA' },
   update_btn: { es: 'ACTUALIZAR PORRA', ca: 'ACTUALITZAR PORRA', ext: 'ATUALIZAL PORRA' },
+  submit_btn_multi: {
+    es: 'ENVIAR PORRA ({count} LIGAS)',
+    ca: 'ENVIAR PORRA ({count} LLIGUES)',
+    ext: 'ENVIAL PORRA ({count} LIGAS)',
+  },
   submitting_btn: { es: 'Enviando...', ca: 'Enviant...', ext: 'Enviandu...' },
+  multi_league_target_label: {
+    es: 'Enviar a ligas ({selected}/{total})',
+    ca: 'Enviar a lligues ({selected}/{total})',
+    ext: 'Envial a ligas ({selected}/{total})',
+  },
+  multi_league_all_btn: { es: 'Todas', ca: 'Totes', ext: 'Toas' },
+  multi_league_only_active_btn: { es: 'Solo activa', ca: 'Només activa', ext: 'Namás ativa' },
+  notify_multi_all_ok: {
+    es: 'Porra enviada a {count} ligas.',
+    ca: 'Porra enviada a {count} lligues.',
+    ext: 'Porra enviá a {count} ligas.',
+  },
+  notify_multi_partial: {
+    es: 'Enviada a {ok}/{total} ligas. Incidencias: {errors}',
+    ca: 'Enviada a {ok}/{total} lligues. Incidències: {errors}',
+    ext: 'Enviá a {ok}/{total} ligas. Incidencias: {errors}',
+  },
 
   /* --- ONBOARDING / PROFILE MODAL --- */
   profile_edit_title: {
@@ -178,22 +200,32 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Configura tu códigu de pilotu',
   },
   profile_code_label: {
-    es: 'Código cosmético (3 letras mayúsculas)',
-    ca: 'Codi cosmètic (3 lletres majúscules)',
-    ext: 'Códigu cosméticu (3 letras mayúsculas)',
+    es: 'Código de piloto (3 letras mayúsculas)',
+    ca: 'Codi de pilot (3 lletres majúscules)',
+    ext: 'Códigu de pilotu (3 letras mayúsculas)',
   },
   profile_preview: { es: 'Vista previa:', ca: 'Vista prèvia:', ext: 'Vista previa:' },
   profile_code_help: {
-    es: 'Tu acceso sigue siendo Google; este código es solo cosmético y puedes cambiarlo cuando quieras.',
-    ca: 'El teu accés continua sent Google; aquest codi és només cosmètic i el pots canviar quan vulguis.',
-    ext: 'Tu acesu sigui siendu Google; esti códigu es namás cosméticu y pueis cambialu cuandu quieras.',
+    es: 'Tu acceso sigue siendo Google; este código te identifica en todas las ligas y es único para cada piloto.',
+    ca: "El teu accés continua sent Google; aquest codi t'identifica a totes les lligues i és únic per a cada pilot.",
+    ext: "Tu acesu sigui siendu Google; esti códigu t'identifica en toas las ligas y es únicu pa cá pilotu.",
   },
   profile_name_label: { es: 'Nombre visible', ca: 'Nom visible', ext: 'Nombri visibli' },
   profile_color_label: { es: 'Color', ca: 'Color', ext: 'Colol' },
   profile_code_invalid: {
-    es: 'Introduce exactamente 3 letras mayúsculas (A-Z).',
-    ca: 'Introdueix exactament 3 lletres majúscules (A-Z).',
-    ext: 'Meti esatamenti 3 letras mayúsculas (A-Z).',
+    es: 'Introduce exactamente 3 letras mayúsculas (A-Z, Ñ).',
+    ca: 'Introdueix exactament 3 lletres majúscules (A-Z, Ñ).',
+    ext: 'Meti esatamenti 3 letras mayúsculas (A-Z, Ñ).',
+  },
+  err_pilot_code_taken: {
+    es: 'El código {code} ya está en uso por otro piloto. Elige otro.',
+    ca: 'El codi {code} ja el fa servir un altre pilot. Tria’n un altre.',
+    ext: 'El códigu {code} ya lo gasta otru pilotu. Eligi otru.',
+  },
+  profile_code_available: {
+    es: 'Código disponible',
+    ca: 'Codi disponible',
+    ext: 'Códigu disponibli',
   },
   profile_save_error: {
     es: 'No se pudo guardar el perfil.',

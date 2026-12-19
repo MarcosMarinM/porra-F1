@@ -342,9 +342,12 @@ describe('computeRanking — 7 criterios de desempate y ex-aequo', () => {
 });
 
 describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
-  it('valida códigos cosméticos de 3 letras mayúsculas y detecta duplicados', () => {
+  it('valida códigos de piloto de 3 letras mayúsculas (incluida Ñ) y detecta duplicados', () => {
     expect(isValidPilotCode('MRM')).toBe(true);
+    expect(isValidPilotCode('AÑA')).toBe(true);
+    expect(isValidPilotCode('ÑÑO')).toBe(true);
     expect(isValidPilotCode('mrm')).toBe(false);
+    expect(isValidPilotCode('aÑa')).toBe(false);
     expect(isValidPilotCode('MR')).toBe(false);
     expect(isValidPilotCode('MR1')).toBe(false);
     expect(hasDuplicateTop5(['VER', 'NOR', 'LEC', 'VER', 'HAM'])).toBe(true);

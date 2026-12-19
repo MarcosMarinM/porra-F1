@@ -13,6 +13,9 @@ export async function shareOrDownloadElement(
 
   element.classList.add('capture-active');
   try {
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      await document.fonts.ready;
+    }
     const filter = (node: HTMLElement) => {
       if (!node.classList) return true;
       return !node.classList.contains('capture-hide');

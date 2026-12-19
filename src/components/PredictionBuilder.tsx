@@ -31,19 +31,25 @@ import { DriverBadge } from './DriverBadge';
 interface PredictionBuilderProps {
   user: UserProfile | null;
   league: League | null;
+  myLeagues: League[];
   season: SeasonData;
   sessionBets: SessionBetsDoc[];
   t: TranslateFn;
   lang: string;
   translateSession: (s: SessionType) => string;
   onSubmit: (params: {
+    targetLeagueIds: string[];
     gp: string;
     sesion: SessionType;
     lockAtUtc: string;
     picks: [string, string, string, string, string];
     vueltaRapida?: string | null;
     mazepin?: string | null;
-  }) => Promise<{ updated: boolean }>;
+  }) => Promise<{
+    succeeded: number;
+    updated: boolean;
+    failed: Array<{ leagueName: string; reason: string }>;
+  }>;
   onRequestSignIn: () => void;
   onJoinLeague: () => void;
 }
@@ -51,6 +57,7 @@ interface PredictionBuilderProps {
 export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
   user,
   league,
+  myLeagues,
   season,
   sessionBets,
   t,
@@ -166,6 +173,31 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
 
   const isRace = selectedSession === 'Carrera';
   const isMember = Boolean(user && league && league.memberIds.includes(user.uid));
+  const memberLeagues = useMemo(
+    () => (user ? myLeagues.filter((l) => l.memberIds.includes(user.uid)) : []),
+    [myLeagues, user]
+  );
+  const [targetLeagueIds, setTargetLeagueIds] = useState<string[]>(() =>
+    league ? [league.id] : []
+  );
+
+  // Keep selected targets synchronized when active league or membership changes
+  useEffect(() => {
+    const validIds = new Set(memberLeagues.map((l) => l.id));
+    setTargetLeagueIds((prev) => {
+      const kept = prev.filter((id) => validIds.has(id));
+      if (league && validIds.has(league.id)) {
+        return kept.length > 0 && kept.includes(league.id) ? kept : [league.id];
+      }
+      return kept;
+    });
+  }, [league?.id, memberLeagues]);
+
+  const toggleTargetLeague = (id: string) => {
+    setTargetLeagueIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
 
   const similarityStatus = useMemo(() => {
     if (
@@ -254,12 +286,23 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
   };
 
   const allTop5Filled = picks.every((p) => p.trim().length > 0);
+  const effectiveTargets = useMemo(() => {
+    if (memberLeagues.length > 1) return targetLeagueIds;
+    return league ? [league.id] : [];
+  }, [memberLeagues.length, targetLeagueIds, league]);
+
+  const blockedOnlyActive =
+    Boolean(similarityStatus?.blocked) &&
+    effectiveTargets.length === 1 &&
+    effectiveTargets[0] === league?.id;
+
   const canSubmit =
     isMember &&
     !isLocked &&
     allTop5Filled &&
     !hasDuplicateTop5(picks) &&
-    !similarityStatus?.blocked &&
+    effectiveTargets.length > 0 &&
+    !blockedOnlyActive &&
     !submitting;
 
   const handleSubmit = async () => {
@@ -268,6 +311,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
     setToast(null);
     try {
       const res = await onSubmit({
+        targetLeagueIds: effectiveTargets,
         gp: selectedGp,
         sesion: selectedSession,
         lockAtUtc: activeCalSession.lockAtUtc || activeCalSession.dateStartUtc,
@@ -275,10 +319,31 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
         vueltaRapida: isRace ? vr || null : null,
         mazepin: isRace ? maz || null : null,
       });
-      setToast({
-        type: 'ok',
-        text: res.updated ? t('notify_updated') : t('notify_submitted'),
-      });
+      if (res.failed.length > 0) {
+        const errDetails = res.failed.map((f) => `${f.leagueName}: ${f.reason}`).join(' · ');
+        if (res.succeeded === 0) {
+          setToast({ type: 'err', text: errDetails });
+        } else {
+          setToast({
+            type: 'err',
+            text: t('notify_multi_partial', {
+              ok: res.succeeded,
+              total: effectiveTargets.length,
+              errors: errDetails,
+            }),
+          });
+        }
+      } else if (effectiveTargets.length > 1) {
+        setToast({
+          type: 'ok',
+          text: t('notify_multi_all_ok', { count: res.succeeded }),
+        });
+      } else {
+        setToast({
+          type: 'ok',
+          text: res.updated ? t('notify_updated') : t('notify_submitted'),
+        });
+      }
     } catch (err: unknown) {
       setToast({ type: 'err', text: (err as Error).message });
     } finally {
@@ -629,6 +694,58 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
               </div>
             )}
 
+            {/* Multi-league target selector (only visible when player belongs to 2+ leagues) */}
+            {!isLocked && memberLeagues.length > 1 && (
+              <div className="space-y-2 pb-2 border-b border-white/[0.06]">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-zinc-400 font-semibold">
+                    {t('multi_league_target_label', {
+                      selected: targetLeagueIds.length,
+                      total: memberLeagues.length,
+                    })}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTargetLeagueIds(memberLeagues.map((l) => l.id))}
+                      className="text-zinc-300 hover:text-white font-semibold cursor-pointer"
+                    >
+                      {t('multi_league_all_btn')}
+                    </button>
+                    <span className="text-zinc-700">·</span>
+                    <button
+                      type="button"
+                      onClick={() => league && setTargetLeagueIds([league.id])}
+                      className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                    >
+                      {t('multi_league_only_active_btn')}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {memberLeagues.map((l) => {
+                    const checked = targetLeagueIds.includes(l.id);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => toggleTargetLeague(l.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-white/[0.08] border-white/25 text-white'
+                            : 'bg-transparent border-white/[0.08] text-zinc-500 hover:text-zinc-300'
+                        }`}
+                        style={checked ? { borderLeftWidth: '3px', borderLeftColor: '#e10600' } : undefined}
+                      >
+                        {checked && <Check className="w-3 h-3 text-[#e10600]" />}
+                        <span className="truncate max-w-[160px]">{l.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {isLocked ? (
               <div className="py-2 text-center text-xs text-zinc-400 flex items-center justify-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" />
@@ -645,9 +762,11 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
               >
                 {submitting
                   ? t('submitting_btn')
-                  : mySavedEntry
-                    ? t('update_btn')
-                    : t('submit_btn')}
+                  : effectiveTargets.length > 1
+                    ? t('submit_btn_multi', { count: effectiveTargets.length })
+                    : mySavedEntry
+                      ? t('update_btn')
+                      : t('submit_btn')}
               </button>
             )}
           </div>
@@ -683,7 +802,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   type="button"
                   disabled={isLocked}
                   onClick={() => handleDriverTap(drv.acronym)}
-                  className={`relative text-left p-3 transition-colors ${
+                  className={`relative flex flex-col justify-start items-stretch text-left p-3 transition-colors ${
                     isLocked ? 'opacity-60 cursor-default' : 'cursor-pointer'
                   } ${
                     isSelectedTop5
@@ -693,19 +812,19 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                 >
                   <div className="flex items-center gap-2.5">
                     <span
-                      className="w-1 self-stretch rounded-full shrink-0"
+                      className="w-1 h-9 rounded-full shrink-0"
                       style={{ backgroundColor: drv.teamColour }}
                     />
                     {drv.headshotUrl ? (
                       <img
                         src={drv.headshotUrl}
                         alt={drv.acronym}
-                        className="w-8 h-8 rounded object-cover bg-zinc-900 shrink-0"
+                        className="w-9 h-9 rounded object-cover object-top bg-zinc-900 shrink-0"
                         loading="lazy"
                       />
                     ) : (
-                      <span className="w-7 text-center font-mono-f1 text-[11px] font-bold text-zinc-500 shrink-0">
-                        {drv.number || ''}
+                      <span className="w-9 h-9 rounded bg-zinc-900/90 flex items-center justify-center font-mono-f1 text-xs font-bold text-zinc-400 shrink-0">
+                        {drv.number || '—'}
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
@@ -719,7 +838,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   </div>
 
                   {(isSelectedTop5 || isVr || isMaz) && (
-                    <div className="flex gap-1 mt-2 pl-3">
+                    <div className="flex gap-1 mt-2 pl-3.5">
                       {isSelectedTop5 && (
                         <span className="px-1.5 py-0.5 rounded-[3px] bg-[#e10600] text-white font-mono-f1 text-[10px] font-bold">
                           P{top5Idx + 1}
