@@ -301,6 +301,50 @@ export async function saveCustomTranslations(bundle: Partial<TranslationsBundle>
 }
 
 // --- SEASONS ---
+export function subscribeSeason(
+  year: number,
+  callback: (season: SeasonData) => void
+): () => void {
+  if (isFirebaseConfigured && db) {
+    return onSnapshot(
+      doc(db, 'seasons', String(year)),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data() as SeasonData;
+          callback({
+            year: d.year ?? year,
+            calendar: d.calendar ?? [],
+            sessions: d.sessions ?? [],
+            drivers: d.drivers ?? [],
+            results: d.results ?? {},
+            overrides: d.overrides ?? {},
+            updatedAt: d.updatedAt,
+          });
+        } else {
+          callback(buildDemoSeason(year));
+        }
+      },
+      () => {
+        callback(buildDemoSeason(year));
+      }
+    );
+  }
+
+  const emit = () => {
+    const st = loadDemoState();
+    if (!st.seasons[year]) {
+      st.seasons[year] = buildDemoSeason(year);
+      saveDemoState(st);
+    }
+    callback(st.seasons[year]);
+  };
+  emit();
+  demoListeners.add(emit);
+  return () => {
+    demoListeners.delete(emit);
+  };
+}
+
 export async function loadSeason(year: number): Promise<SeasonData> {
   if (isFirebaseConfigured && db) {
     const snap = await getDoc(doc(db, 'seasons', String(year)));

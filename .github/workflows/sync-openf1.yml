@@ -13,8 +13,8 @@ on:
         required: false
         default: false
   schedule:
-    # Fines de semana de F1 (viernes, sábado y domingo cada 2 horas UTC) + lunes resumen
-    - cron: '15 */2 * * 5,6,0'
+    # Fines de semana de F1 (viernes, sábado y domingo cada 30 min UTC) + lunes resumen
+    - cron: '*/30 * * * 5,6,0'
     - cron: '0 8 * * 1'
 
 jobs:

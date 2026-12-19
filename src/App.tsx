@@ -18,6 +18,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { makeResultKey } from './domain/constants';
 import { DEFAULT_TRANSLATIONS, mergeTranslations, translateKey, translateSession } from './domain/i18n';
 import { computeRanking, scoreAllPredictions } from './domain/scoring';
 import type {
@@ -39,7 +40,6 @@ import {
   joinLeague,
   listLeaguesForUser,
   loadCustomTranslations,
-  loadSeason,
   removeLeagueMember,
   saveCustomTranslations,
   saveResultOverride,
@@ -50,10 +50,12 @@ import {
   submitPrediction,
   subscribeAuth,
   subscribeLeagueBets,
+  subscribeSeason,
   updateLeagueSettings,
   type AuthSession,
 } from './services/dataService';
 import { DEFAULT_YEAR, isFirebaseConfigured } from './services/firebase';
+import { fetchSingleSessionResultFromOpenF1 } from './services/openf1';
 import { AdminRaceControl } from './components/AdminRaceControl';
 import {
   AwardsView,
@@ -96,6 +98,7 @@ export default function App() {
 
   const [year, setYear] = useState<number>(DEFAULT_YEAR);
   const [season, setSeason] = useState<SeasonData | null>(null);
+  const [liveResultsPatch, setLiveResultsPatch] = useState<SeasonData['results']>({});
   const [myLeagues, setMyLeagues] = useState<League[]>([]);
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
   const [activeLeagueId, setActiveLeagueId] = useState<string | null>(
@@ -141,10 +144,65 @@ export default function App() {
     });
   }, []);
 
-  // Load season data
+  // Subscribe to season data in real time (instant updates when results or FIA overrides change!)
   useEffect(() => {
-    loadSeason(year).then(setSeason).catch(() => {});
+    setLiveResultsPatch({});
+    return subscribeSeason(year, setSeason);
   }, [year]);
+
+  // Instant OpenF1 browser auto-fetch for any newly ended session not yet persisted in Firestore
+  useEffect(() => {
+    if (!season) return;
+    const now = Date.now();
+    const missingEnded = season.sessions.filter((s) => {
+      if (!s.sessionKey) return false;
+      const endMs = Date.parse(s.dateEndUtc);
+      if (Number.isNaN(endMs) || endMs > now) return false;
+      const key = makeResultKey(s.gp, s.sesion);
+      return !season.results[key] && !liveResultsPatch[key];
+    });
+    if (missingEnded.length === 0) return;
+
+    let cancelled = false;
+    // Fetch up to 3 most recently ended missing sessions right away from OpenF1 (CORS-enabled!)
+    const targets = missingEnded.slice(-3);
+    Promise.all(
+      targets.map(async (s) => {
+        const key = makeResultKey(s.gp, s.sesion);
+        const res = await fetchSingleSessionResultFromOpenF1(s, season.overrides[key]);
+        return res ? ([key, res] as const) : null;
+      })
+    ).then((fetched) => {
+      if (cancelled) return;
+      const entries = fetched.filter((x): x is readonly [string, NonNullable<typeof x>[1]] => x !== null);
+      if (entries.length === 0) return;
+
+      const patch = Object.fromEntries(entries);
+      setLiveResultsPatch((prev) => ({ ...prev, ...patch }));
+
+      // If current user is Super-Admin, persist automatically to Firestore for everyone!
+      if (profile?.isSuperAdmin) {
+        saveSeasonData({
+          ...season,
+          results: { ...season.results, ...patch },
+        }).catch(() => {});
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [season, profile?.isSuperAdmin]);
+
+  // Effective season merging Firestore results + instant live browser OpenF1 patch
+  const effectiveSeason = useMemo<SeasonData | null>(() => {
+    if (!season) return null;
+    if (Object.keys(liveResultsPatch).length === 0) return season;
+    return {
+      ...season,
+      results: { ...liveResultsPatch, ...season.results },
+    };
+  }, [season, liveResultsPatch]);
 
   // Refresh leagues
   const refreshLeagues = useCallback(async () => {
@@ -235,14 +293,14 @@ export default function App() {
   }, [allBets, activeLeague?.parcFerme, season, profile]);
 
   const scored = useMemo(() => {
-    if (!season) return [];
-    return scoreAllPredictions(allBets, season.results);
-  }, [allBets, season]);
+    if (!effectiveSeason) return [];
+    return scoreAllPredictions(allBets, effectiveSeason.results);
+  }, [allBets, effectiveSeason]);
 
   const ranking = useMemo(() => {
-    if (!season) return [];
-    return computeRanking(scored, activeLeague?.members, season.calendar);
-  }, [scored, activeLeague?.members, season]);
+    if (!effectiveSeason) return [];
+    return computeRanking(scored, activeLeague?.members, effectiveSeason.calendar);
+  }, [scored, activeLeague?.members, effectiveSeason]);
 
   const handleLangChange = (code: string) => {
     setLang(code);
@@ -568,7 +626,7 @@ export default function App() {
           </div>
         )}
 
-        {!season ? (
+        {!effectiveSeason ? (
           <div className="py-20 text-center text-zinc-500 text-sm">Cargando telemetría F1...</div>
         ) : (
           <>
@@ -576,7 +634,7 @@ export default function App() {
               <PredictionBuilder
                 user={profile}
                 league={activeLeague}
-                season={season}
+                season={effectiveSeason}
                 sessionBets={sessionBets}
                 t={t}
                 translateSession={trSession}
@@ -587,7 +645,7 @@ export default function App() {
                   return await submitPrediction({
                     league: activeLeague,
                     user: profile,
-                    year: season.year,
+                    year: effectiveSeason.year,
                     ...params,
                   });
                 }}
@@ -598,7 +656,7 @@ export default function App() {
               <StandingsView
                 user={profile}
                 league={activeLeague}
-                season={season}
+                season={effectiveSeason}
                 ranking={ranking}
                 scored={scored}
                 t={t}
@@ -607,7 +665,7 @@ export default function App() {
             )}
 
             {activeTab === 'evolution' && (
-              <EvolutionView league={activeLeague} season={season} scored={scored} t={t} />
+              <EvolutionView league={activeLeague} season={effectiveSeason} scored={scored} t={t} />
             )}
 
             {activeTab === 'h2h' && (
@@ -623,7 +681,7 @@ export default function App() {
             {activeTab === 'awards' && (
               <AwardsView
                 league={activeLeague}
-                season={season}
+                season={effectiveSeason}
                 ranking={ranking}
                 scored={scored}
                 allBets={visibleBetsForStats}
@@ -645,7 +703,7 @@ export default function App() {
               <HistoryView
                 user={profile}
                 league={activeLeague}
-                season={season}
+                season={effectiveSeason}
                 sessionBets={sessionBets}
                 t={t}
                 translateSession={trSession}
@@ -713,7 +771,7 @@ export default function App() {
               <AdminRaceControl
                 user={profile}
                 league={activeLeague}
-                season={season}
+                season={effectiveSeason}
                 sessionBets={sessionBets}
                 onChangeYear={(yr) => setYear(yr)}
                 onSeasonUpdated={async (updated) => {
@@ -721,7 +779,7 @@ export default function App() {
                   setSeason(updated);
                 }}
                 onSaveOverride={async (gp, sesion, ov: ResultOverride) => {
-                  const updated = await saveResultOverride(season, gp, sesion, ov);
+                  const updated = await saveResultOverride(effectiveSeason, gp, sesion, ov);
                   setSeason(updated);
                 }}
                 onUploadTranslations={async (bundle) => {
@@ -730,7 +788,7 @@ export default function App() {
                 }}
                 onImportCsv={async (csvText) => {
                   if (!activeLeague) throw new Error('Selecciona una liga primero.');
-                  const res = await importGoogleSheetCsv(activeLeague, season.year, csvText);
+                  const res = await importGoogleSheetCsv(activeLeague, effectiveSeason.year, csvText);
                   await refreshLeagues();
                   return res;
                 }}

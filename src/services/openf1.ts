@@ -259,3 +259,70 @@ export async function syncSeasonFromOpenF1Browser(
     updatedAt: new Date().toISOString(),
   };
 }
+
+/**
+ * Fetches a single ended session's official result directly from OpenF1 (CORS-enabled!)
+ * right after the chequered flag, so players get instant points without waiting for cron.
+ */
+export async function fetchSingleSessionResultFromOpenF1(
+  session: CalendarSession,
+  override?: ResultOverride
+): Promise<SessionResult | null> {
+  if (!session.sessionKey) return null;
+  if (Date.now() < Date.parse(session.dateEndUtc)) return null;
+
+  try {
+    const [drvs, resRows] = await Promise.all([
+      fetchJson<OpenF1Driver>('/drivers', { session_key: session.sessionKey }),
+      fetchJson<OpenF1SessionResult>('/session_result', { session_key: session.sessionKey }),
+    ]);
+
+    const numToAcr = new Map(drvs.map((d) => [d.driver_number, d.name_acronym]));
+    const classified = resRows
+      .filter((r) => typeof r.position === 'number' && !Number.isNaN(r.position))
+      .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
+      .map((r) => numToAcr.get(r.driver_number))
+      .filter((a): a is string => Boolean(a));
+
+    if (classified.length === 0) return null;
+
+    let vr: string | null = null;
+    let maz: string | null = null;
+
+    if (session.sesion === 'Carrera') {
+      try {
+        const laps = await fetchJson<OpenF1Lap>('/laps', { session_key: session.sessionKey });
+        const validLaps = laps.filter(
+          (l) => typeof l.lap_duration === 'number' && l.lap_duration > 0
+        );
+        if (validLaps.length > 0) {
+          validLaps.sort((a, b) => (a.lap_duration ?? 9999) - (b.lap_duration ?? 9999));
+          vr = numToAcr.get(validLaps[0].driver_number) ?? null;
+        }
+      } catch {
+        // ignore transient laps error
+      }
+
+      const dnfs = resRows
+        .filter((r) => Boolean(r.dnf))
+        .sort((a, b) => (a.number_of_laps ?? 999) - (b.number_of_laps ?? 999));
+      if (dnfs.length > 0) {
+        maz = numToAcr.get(dnfs[0].driver_number) ?? null;
+      }
+      if (!maz) {
+        maz = classified[classified.length - 1] ?? null;
+      }
+    }
+
+    return {
+      posiciones: override?.posiciones?.length ? override.posiciones : classified,
+      vueltaRapida: override?.vueltaRapida !== undefined ? override.vueltaRapida : vr,
+      mazepin: override?.mazepin !== undefined ? override.mazepin : maz,
+      syncedAt: new Date().toISOString(),
+      source: override ? 'merged' : 'openf1',
+      overrideNote: override?.note,
+    };
+  } catch {
+    return null;
+  }
+}
