@@ -1,0 +1,18 @@
+{
+  "name": "La Carrera Más Surrealist · F1",
+  "short_name": "Porra F1",
+  "description": "Porra de Fórmula 1 con ligas públicas y privadas, Parque Cerrado, telemetría y premios.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0d",
+  "theme_color": "#e10600",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

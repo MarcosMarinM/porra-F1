@@ -1,19 +1,36 @@
+# Dependencies & build
+node_modules/
+dist/
+*.tsbuildinfo
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
+# Environment & Secrets (NEVER commit!)
+.env
+.env.local
+.env.*.local
+.Renviron
+.firebaserc
+firebase-service-account.json
+service-account.json
+f1-service-account.json
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Private translations (loaded privately into Firestore)
+translations.json
+
+# Legacy R / OS / IDE
 .Rproj.user
 .Rhistory
 .RData
 .Ruserdata
-**/.DS_Store
-usuarios.sqlite
-usuarios.sqlite-journal
-usuarios.sqlite-wal
-usuarios.sqlite-shm
-service-account.json
 .httr-oauth
-f1-service-account.json
 /rsconnect
-translations.json
-# Variables de Entorno
-.Renviron
+**/.DS_Store
 .positai
 .commandcode/
 cache/

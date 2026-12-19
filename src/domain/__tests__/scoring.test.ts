@@ -1,0 +1,424 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calculateSessionScore,
+  computeAwards,
+  computeEvolutionSeries,
+  computeHeadToHead,
+  computeHeatmapData,
+  computeRanking,
+  evaluateSimilarity,
+  hasDuplicateTop5,
+  scoreAllPredictions,
+} from '../scoring';
+import { isValidPilotCode, makeResultKey } from '../constants';
+import type { PredictionEntry, SessionResult } from '../types';
+
+describe('calculateSessionScore — reglamento exacto', () => {
+  it('carrera: exactos (6), semiaciertos (2), vuelta rápida (1) y Mazepin (3)', () => {
+    const bet = {
+      sesion: 'Carrera' as const,
+      p1: 'VER',
+      p2: 'NOR',
+      p3: 'LEC',
+      p4: 'HAM',
+      p5: 'PIA',
+      vueltaRapida: 'VER',
+      mazepin: 'SAI',
+    };
+    const result: SessionResult = {
+      posiciones: ['VER', 'NOR', 'PIA', 'LEC', 'HAM', 'RUS'],
+      vueltaRapida: 'VER',
+      mazepin: 'SAI',
+    };
+    const pts = calculateSessionScore(bet, result);
+    expect(pts).toEqual({ p1: 6, p2: 6, p3: 2, p4: 2, p5: 2, vr: 1, maz: 3, total: 22 });
+  });
+
+  it('clasificación: 3 exacto y 1 semiacierto, sin extras', () => {
+    const pts = calculateSessionScore(
+      {
+        sesion: 'Clasificación',
+        p1: 'VER',
+        p2: 'LEC',
+        p3: 'XXX',
+        p4: 'HAM',
+        p5: 'PIA',
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+      },
+      {
+        posiciones: ['VER', 'NOR', 'PIA', 'LEC', 'HAM'],
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+      }
+    );
+    expect(pts).toEqual({ p1: 3, p2: 1, p3: 0, p4: 1, p5: 1, vr: 0, maz: 0, total: 6 });
+  });
+
+  it('clasificación del esprint: 1 exacto y 0 semiaciertos', () => {
+    const pts = calculateSessionScore(
+      {
+        sesion: 'Clasificación del esprint',
+        p1: 'VER',
+        p2: 'PIA',
+        p3: 'LEC',
+        p4: 'HAM',
+        p5: 'RUS',
+      },
+      { posiciones: ['VER', 'NOR', 'PIA', 'LEC', 'HAM'] }
+    );
+    expect(pts).toEqual({ p1: 1, p2: 0, p3: 0, p4: 0, p5: 0, vr: 0, maz: 0, total: 1 });
+  });
+
+  it('esprint: 3 exacto y 1 semiacierto', () => {
+    const pts = calculateSessionScore(
+      {
+        sesion: 'Esprint',
+        p1: 'NOR',
+        p2: 'VER',
+        p3: 'LEC',
+        p4: 'PIA',
+        p5: 'RUS',
+      },
+      { posiciones: ['NOR', 'PIA', 'LEC', 'VER', 'HAM'] }
+    );
+    expect(pts.total).toBe(3 + 1 + 3 + 1 + 0);
+  });
+});
+
+describe('evaluateSimilarity — regla del 75 %', () => {
+  const existingRace: PredictionEntry = {
+    uid: 'u1',
+    pilotCode: 'LUI',
+    gp: 'Monaco Grand Prix',
+    sesion: 'Carrera',
+    p1: 'LEC',
+    p2: 'NOR',
+    p3: 'PIA',
+    p4: 'VER',
+    p5: 'HAM',
+    vueltaRapida: 'NOR',
+    mazepin: 'STR',
+    submittedAt: '2026-05-24T10:00:00Z',
+  };
+
+  it('carrera: permite hasta 5/7 coincidencias y bloquea con 6/7', () => {
+    const ok5 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Carrera',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'VER',
+        p5: 'HAM',
+        vueltaRapida: 'LEC',
+        mazepin: 'ALB',
+      },
+      [existingRace]
+    );
+    expect(ok5.blocked).toBe(false);
+    expect(ok5.worst?.matches).toBe(5);
+    expect(ok5.worst?.maxAllowed).toBe(5);
+
+    const blocked6 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Carrera',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'VER',
+        p5: 'HAM',
+        vueltaRapida: 'NOR',
+        mazepin: 'ALB',
+      },
+      [existingRace]
+    );
+    expect(blocked6.blocked).toBe(true);
+    expect(blocked6.worst?.matches).toBe(6);
+  });
+
+  it('clasificación: permite 3/5 y bloquea con 4/5', () => {
+    const existingQuali: PredictionEntry = {
+      ...existingRace,
+      sesion: 'Clasificación',
+      vueltaRapida: null,
+      mazepin: null,
+    };
+
+    const ok3 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Clasificación',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'RUS',
+        p5: 'ALO',
+      },
+      [existingQuali]
+    );
+    expect(ok3.blocked).toBe(false);
+
+    const blocked4 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Clasificación',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'VER',
+        p5: 'ALO',
+      },
+      [existingQuali]
+    );
+    expect(blocked4.blocked).toBe(true);
+    expect(blocked4.worst?.matches).toBe(4);
+    expect(blocked4.worst?.maxAllowed).toBe(3);
+  });
+});
+
+describe('computeRanking — 7 criterios de desempate y ex-aequo', () => {
+  it('desempata por plenos, victorias y bonus, y mantiene ex-aequo si todo coincide', () => {
+    const bets: PredictionEntry[] = [
+      // ANA: pleno en Carrera (30 pts)
+      {
+        uid: 'ana',
+        pilotCode: 'ANA',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'LEC',
+        p4: 'HAM',
+        p5: 'PIA',
+        vueltaRapida: 'RUS',
+        mazepin: 'ALB',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+      // LUIS: 30 pts sumando GP1 (18) + GP2 (12) pero 0 plenos
+      {
+        uid: 'luis',
+        pilotCode: 'LUI',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'LEC',
+        p5: 'HAM',
+        vueltaRapida: 'RUS',
+        mazepin: 'ALB',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+      {
+        uid: 'luis',
+        pilotCode: 'LUI',
+        gp: 'GP2',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'XXX',
+        p4: 'YYY',
+        p5: 'ZZZ',
+        vueltaRapida: 'RUS',
+        mazepin: 'ALB',
+        submittedAt: '2026-03-08T10:00:00Z',
+      },
+      // CARLOS: idéntico a ANA -> ex-aequo #1
+      {
+        uid: 'carlos',
+        pilotCode: 'CAR',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'LEC',
+        p4: 'HAM',
+        p5: 'PIA',
+        vueltaRapida: 'RUS',
+        mazepin: 'ALB',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+    ];
+
+    const results: Record<string, SessionResult> = {
+      [makeResultKey('GP1', 'Carrera')]: {
+        posiciones: ['VER', 'NOR', 'LEC', 'HAM', 'PIA'],
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+      },
+      [makeResultKey('GP2', 'Carrera')]: {
+        posiciones: ['VER', 'NOR', 'LEC', 'HAM', 'PIA'],
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+      },
+    };
+
+    const scored = scoreAllPredictions(bets, results);
+    const ranking = computeRanking(scored, undefined, ['GP1', 'GP2']);
+
+    expect(ranking.map((r) => [r.pilotCode, r.total, r.rank])).toEqual([
+      ['ANA', 30, 1],
+      ['CAR', 30, 1],
+      ['LUI', 30, 3],
+    ]);
+    expect(ranking[0].tbPlenos).toBe(1);
+    expect(ranking[2].tbPlenos).toBe(0);
+  });
+
+  it('ignora sesiones sin resultado oficial', () => {
+    const bets: PredictionEntry[] = [
+      {
+        uid: 'ana',
+        pilotCode: 'ANA',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'LEC',
+        p4: 'HAM',
+        p5: 'PIA',
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+      {
+        uid: 'ana',
+        pilotCode: 'ANA',
+        gp: 'GP2',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'LEC',
+        p4: 'HAM',
+        p5: 'PIA',
+        submittedAt: '2026-03-08T10:00:00Z',
+      },
+    ];
+    const results: Record<string, SessionResult> = {
+      [makeResultKey('GP1', 'Carrera')]: {
+        posiciones: ['VER', 'NOR', 'LEC', 'HAM', 'PIA'],
+        vueltaRapida: 'VER',
+        mazepin: 'STR',
+      },
+    };
+    const scored = scoreAllPredictions(bets, results);
+    expect(scored[0].ptsTotal).toBe(34);
+    expect(scored[1].conResultado).toBe(false);
+    const ranking = computeRanking(scored);
+    expect(ranking[0].total).toBe(34);
+  });
+});
+
+describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
+  it('valida códigos cosméticos de 3 letras mayúsculas y detecta duplicados', () => {
+    expect(isValidPilotCode('MRM')).toBe(true);
+    expect(isValidPilotCode('mrm')).toBe(false);
+    expect(isValidPilotCode('MR')).toBe(false);
+    expect(isValidPilotCode('MR1')).toBe(false);
+    expect(hasDuplicateTop5(['VER', 'NOR', 'LEC', 'VER', 'HAM'])).toBe(true);
+    expect(hasDuplicateTop5(['VER', 'NOR', 'LEC', 'PIA', 'HAM'])).toBe(false);
+  });
+
+  it('calcula premios, evolución, cara a cara y heatmap sin errores', () => {
+    const bets: PredictionEntry[] = [
+      {
+        uid: 'u1',
+        pilotCode: 'MRM',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'NOR',
+        p2: 'VER',
+        p3: 'LEC',
+        p4: 'PIA',
+        p5: 'HAM',
+        vueltaRapida: 'NOR',
+        mazepin: 'STR',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+      {
+        uid: 'u2',
+        pilotCode: 'LUI',
+        gp: 'GP1',
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'NOR',
+        p3: 'HAM',
+        p4: 'LEC',
+        p5: 'RUS',
+        vueltaRapida: 'VER',
+        mazepin: 'BOT',
+        submittedAt: '2026-03-01T10:00:00Z',
+      },
+      {
+        uid: 'u1',
+        pilotCode: 'MRM',
+        gp: 'GP2',
+        sesion: 'Carrera',
+        p1: 'NOR',
+        p2: 'PIA',
+        p3: 'LEC',
+        p4: 'VER',
+        p5: 'HAM',
+        vueltaRapida: 'NOR',
+        mazepin: 'STR',
+        submittedAt: '2026-03-08T10:00:00Z',
+      },
+      {
+        uid: 'u2',
+        pilotCode: 'LUI',
+        gp: 'GP2',
+        sesion: 'Carrera',
+        p1: 'ALO',
+        p2: 'SAI',
+        p3: 'ALB',
+        p4: 'GAS',
+        p5: 'OCO',
+        vueltaRapida: 'ALO',
+        mazepin: 'BOT',
+        submittedAt: '2026-03-08T10:00:00Z',
+      },
+    ];
+    const results: Record<string, SessionResult> = {
+      [makeResultKey('GP1', 'Carrera')]: {
+        posiciones: ['NOR', 'VER', 'LEC', 'PIA', 'HAM'],
+        vueltaRapida: 'NOR',
+        mazepin: 'STR',
+      },
+      [makeResultKey('GP2', 'Carrera')]: {
+        posiciones: ['NOR', 'PIA', 'LEC', 'VER', 'HAM'],
+        vueltaRapida: 'NOR',
+        mazepin: 'STR',
+      },
+    };
+    const scored = scoreAllPredictions(bets, results);
+    const ranking = computeRanking(scored, undefined, ['GP1', 'GP2']);
+    const awards = computeAwards(
+      scored,
+      bets,
+      ranking,
+      ['GP1', 'GP2'],
+      undefined,
+      (s) => s,
+      { picks: 'apuestas', wins: 'victorias', sessions: 'sesiones', pts: 'pts' }
+    );
+    expect(awards.length).toBe(12);
+    expect(awards.find((a) => a.id === 'hot_streak')?.winner).toContain('MRM');
+    expect(awards.find((a) => a.id === 'bigmouth')?.winner).toContain('LUI');
+
+    const evo = computeEvolutionSeries(scored, ['GP1', 'GP2']);
+    expect(evo.cumulative).toHaveLength(2);
+    expect(evo.cumulative[1].MRM).toBe(68);
+    expect(evo.positions[1].MRM).toBe(1);
+
+    const h2h = computeHeadToHead(scored, bets, 'u1', 'u2');
+    expect(h2h.gpWinsA).toBe(2);
+    expect(h2h.mazHitsA).toBe(2);
+
+    const heat = computeHeatmapData(bets, 'all');
+    expect(heat.pilots).toEqual(['LUI', 'MRM']);
+    expect(heat.drivers.length).toBeGreaterThan(0);
+  });
+});

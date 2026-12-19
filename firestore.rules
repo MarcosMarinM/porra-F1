@@ -1,0 +1,180 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidPilotCode(code) {
+      return code is string && code.matches('^[A-Z]{3}$');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/config/app)
+        && get(/databases/$(database)/documents/config/app).data.superAdminEmails is list
+        && request.auth.token.email in get(/databases/$(database)/documents/config/app).data.superAdminEmails;
+    }
+
+    function getLeague(leagueId) {
+      return get(/databases/$(database)/documents/leagues/$(leagueId));
+    }
+
+    function isLeagueMember(leagueId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/leagues/$(leagueId))
+        && request.auth.uid in getLeague(leagueId).data.memberIds;
+    }
+
+    function isLeagueAdmin(leagueId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/leagues/$(leagueId))
+        && getLeague(leagueId).data.adminUid == request.auth.uid;
+    }
+
+    function isSessionOpen(year, sessionId) {
+      let seasonPath = /databases/$(database)/documents/seasons/$(string(year));
+      return !exists(seasonPath)
+        || !(get(seasonPath).data.sessionLocks is map)
+        || !(sessionId in get(seasonPath).data.sessionLocks)
+        || request.time < get(seasonPath).data.sessionLocks[sessionId];
+    }
+
+    function isValidPredictionEntry(entry, uid) {
+      return entry is map
+        && entry.uid == uid
+        && isValidPilotCode(entry.pilotCode)
+        && entry.p1 is string && entry.p1.size() > 0
+        && entry.p2 is string && entry.p2.size() > 0
+        && entry.p3 is string && entry.p3.size() > 0
+        && entry.p4 is string && entry.p4.size() > 0
+        && entry.p5 is string && entry.p5.size() > 0
+        && entry.p1 != entry.p2 && entry.p1 != entry.p3 && entry.p1 != entry.p4 && entry.p1 != entry.p5
+        && entry.p2 != entry.p3 && entry.p2 != entry.p4 && entry.p2 != entry.p5
+        && entry.p3 != entry.p4 && entry.p3 != entry.p5
+        && entry.p4 != entry.p5;
+    }
+
+    // --- GLOBAL CONFIG & PRIVATE TRANSLATIONS ---
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // --- SEASONS (Calendar, Drivers, Official Results, Overrides, Session Locks) ---
+    match /seasons/{year} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // --- USER PROFILES (Google Auth + cosmetic 3-letter uppercase pilot code) ---
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && isValidPilotCode(request.resource.data.pilotCode)
+        && (!('isSuperAdmin' in request.resource.data) || request.resource.data.isSuperAdmin == false || isSuperAdmin());
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- LEAGUES (Public unlimited & Private capped, per-league admin controls) ---
+    match /leagues/{leagueId} {
+      allow read: if resource.data.visibility == 'public'
+        || resource.data.allowGuestSpectators == true
+        || isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() == 1
+        && request.auth.uid in request.resource.data.memberIds
+        && request.resource.data.memberCount == 1
+        && request.resource.data.visibility in ['private', 'public']
+        && (
+          request.resource.data.maxPlayers == null
+          || (request.resource.data.maxPlayers is int && request.resource.data.maxPlayers >= 2 && request.resource.data.maxPlayers <= 100)
+        )
+        && request.resource.data.parcFerme is bool
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 60;
+
+      allow update: if isSignedIn() && (
+        // 1. League Admin or Super-Admin can manage league settings & members
+        resource.data.adminUid == request.auth.uid
+        || isSuperAdmin()
+        // 2. New player joining the league (enforces maxPlayers on private/capped leagues!)
+        || (
+          !(request.auth.uid in resource.data.memberIds)
+          && request.auth.uid in request.resource.data.memberIds
+          && (resource.data.maxPlayers == null || resource.data.memberCount < resource.data.maxPlayers)
+          && request.resource.data.memberCount == resource.data.memberCount + 1
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'memberCount', 'updatedAt'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.members[request.auth.uid].uid == request.auth.uid
+          && request.resource.data.members[request.auth.uid].role == 'member'
+          && isValidPilotCode(request.resource.data.members[request.auth.uid].pilotCode)
+        )
+        // 3. Existing member updating their own cosmetic pilotCode/color
+        || (
+          request.auth.uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'updatedAt'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.members[request.auth.uid].role == resource.data.members[request.auth.uid].role
+          && isValidPilotCode(request.resource.data.members[request.auth.uid].pilotCode)
+        )
+        // 4. Non-admin member leaving the league
+        || (
+          request.auth.uid in resource.data.memberIds
+          && resource.data.adminUid != request.auth.uid
+          && !(request.auth.uid in request.resource.data.memberIds)
+          && request.resource.data.memberCount == resource.data.memberCount - 1
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() - 1
+          && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'memberCount', 'updatedAt'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+        )
+      );
+
+      allow delete: if isSignedIn() && (resource.data.adminUid == request.auth.uid || isSuperAdmin());
+
+      // --- SESSION BETS (1 doc per session per league -> ultra-low Spark reads!) ---
+      match /session_bets/{sessionId} {
+        allow read: if getLeague(leagueId).data.visibility == 'public'
+          || getLeague(leagueId).data.allowGuestSpectators == true
+          || isLeagueMember(leagueId)
+          || isSuperAdmin();
+
+        allow create: if isSuperAdmin() || (
+          isLeagueMember(leagueId)
+          && request.resource.data.leagueId == leagueId
+          && request.resource.data.sessionId == sessionId
+          && isSessionOpen(request.resource.data.year, sessionId)
+          && request.resource.data.entries is map
+          && request.resource.data.entries.keys().hasOnly([request.auth.uid])
+          && isValidPredictionEntry(request.resource.data.entries[request.auth.uid], request.auth.uid)
+        );
+
+        allow update: if isSuperAdmin() || (
+          isLeagueMember(leagueId)
+          && request.resource.data.leagueId == resource.data.leagueId
+          && request.resource.data.sessionId == resource.data.sessionId
+          && request.resource.data.year == resource.data.year
+          && request.resource.data.gp == resource.data.gp
+          && request.resource.data.sesion == resource.data.sesion
+          && isSessionOpen(resource.data.year, sessionId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['entries', 'updatedAt'])
+          && request.resource.data.entries.diff(resource.data.entries).affectedKeys().hasOnly([request.auth.uid])
+          && isValidPredictionEntry(request.resource.data.entries[request.auth.uid], request.auth.uid)
+        );
+
+        allow delete: if isLeagueAdmin(leagueId) || isSuperAdmin();
+      }
+    }
+  }
+}

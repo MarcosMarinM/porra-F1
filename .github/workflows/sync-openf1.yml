@@ -1,0 +1,44 @@
+name: Sync OpenF1 to Firestore
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: 'Temporada F1 (ej. 2026 o 2027)'
+        required: false
+        default: '2026'
+      force_full:
+        description: 'Recalcular todas las sesiones finalizadas'
+        type: boolean
+        required: false
+        default: false
+  schedule:
+    # Fines de semana de F1 (viernes, sábado y domingo cada 2 horas UTC) + lunes resumen
+    - cron: '15 */2 * * 5,6,0'
+    - cron: '0 8 * * 1'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run OpenF1 -> Firestore sync
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          SUPER_ADMIN_EMAILS: ${{ secrets.SUPER_ADMIN_EMAILS }}
+          OPENF1_USERNAME: ${{ secrets.OPENF1_USERNAME }}
+          OPENF1_PASSWORD: ${{ secrets.OPENF1_PASSWORD }}
+          F1_YEAR: ${{ github.event.inputs.year || vars.F1_YEAR || '2026' }}
+          FORCE_FULL_SYNC: ${{ github.event.inputs.force_full || '' }}
+        run: npm run sync:openf1

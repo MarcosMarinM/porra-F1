@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#18181f"/>
+      <stop offset="100%" stop-color="#09090c"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff1e00"/>
+      <stop offset="100%" stop-color="#b80000"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#e10600" stroke-width="10" stroke-opacity="0.4"/>
+  <!-- Speed stripes -->
+  <path d="M92 310 L178 156 L278 156 L252 204 L204 204 L144 310 Z" fill="url(#red)"/>
+  <path d="M204 310 L264 204 L388 204 L362 250 L292 250 L258 310 Z" fill="#ffffff"/>
+  <path d="M312 310 L376 196 L422 196 L358 310 Z" fill="#e10600"/>
+  <!-- Checkered accent bar -->
+  <rect x="92" y="346" width="328" height="14" rx="7" fill="#e10600"/>
+  <text x="256" y="422" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="44" letter-spacing="10" fill="#ffffff">SURREALIST</text>
+</svg>

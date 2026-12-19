@@ -1,69 +1,28 @@
-# F1 Betting Pool 2026
+# La Carrera Más Surrealist · F1 2.0 (Firebase Spark Edition)
 
-An R Shiny application to run a parallel Formula 1 predictions championship during the 2026 season.
+Plataforma web PWA de porras de Fórmula 1 construida con **React + TypeScript + Vite + Tailwind CSS + Firebase (Plan Spark 100 % gratuito)**, migrada desde la aplicación R Shiny original (archivada en `legacy-shiny/` y conservada intacta en la rama `main`).
 
-## Features
-- **Dynamic Calendar:** Queries the official OpenF1 API to fetch the 2026 Grand Prix schedule.
-- **Exact and Partial Predictions:** Automated scoring system based on real grid and finishing positions.
-- **Extras:** Fastest lap and Mazepin Award (first retirement).
-- **Global Ranking:** View player scores in real-time for each session alongside the global championship leaderboards.
+## Novedades de la v2.0
 
-## Installation & Configuration
-The project uses a local SQLite database for user authentication and Google Sheets as the main backend to store predictions. It is **critical** not to push real credentials to GitHub.
+- **Login con Google + Superlicencia de 3 letras:** acceso en 1 toque con cuenta de Google y perfil cosmético estilo torre de tiempos de F1 (código de 3 letras mayúsculas `/^[A-Z]{3}$/` + color personalizable).
+- **Sistema Multiliga (Públicas y Privadas):**
+  - **Ligas Privadas:** con código/enlace de invitación (`?join=CODE`) y límite configurable de jugadores (por defecto **10**).
+  - **Ligas Públicas:** abiertas al mundo en directorio público con **acceso infinito**.
+  - **Admin por liga (su creador):** elige **Parque Cerrado** (porras ocultas hasta el inicio de sesión) o **Porras Abiertas**, regla anti-copia del 75 %, plazas y gestión de miembros.
+- **Cierre automático en `date_start`:** cuenta atrás en vivo con semáforo F1 de 5 luces y bloqueo criptográfico a nivel servidor en *Firestore Security Rules* usando el reloj oficial de OpenF1.
+- **Constructor Visual de Parrilla:** selección táctil de Top-5 con fotos oficiales y colores de escudería de OpenF1, slots dedicados para 🚀 Vuelta Rápida y 🐢 Premio Mazepin, y **Radar Anti-Copia 75 % en vivo**.
+- **Telemetría F1 TV:** clasificación con GAP/INT y desglose de los 7 criterios reglamentarios de desempate, Evolución en 3 modos (Puntos, Posición, Gap líder), comparador **Cara a Cara**, **12 Premios Divertidos** con podio Top-3, Heatmap, Historial con soporte Parque Cerrado y **compartir nativo a WhatsApp**.
+- **Dirección de Carrera (Super-Admin):** sincronización OpenF1, editor de overrides de Mazepin/VR/sanciones FIA desde el móvil, carga de `translations.json` privado en Firestore sin exponerlo en GitHub, importador CSV de Google Sheets y backups JSON.
 
-1. Clone the repository:
-   ```bash
-   git clone git@github.com:MarcosMarinM/porra-F1.git
-   ```
-2. Install the required R dependencies:
-   ```R
-   install.packages(c(
-     "shiny", "shinymanager", "googlesheets4", "dplyr", "httr2",
-     "jsonlite", "cachem", "bslib", "ggplot2", "tidyr", "plotly",
-     "DBI", "RSQLite"
-   ))
-   ```
-3. Create the users database (only the first time):
-   ```R
-   shinymanager::create_db(
-     data.frame(
-       user = "admin", password = "admin", admin = TRUE,
-       stringsAsFactors = FALSE
-     ),
-     sqlite_path = "usuarios.sqlite"
-   )
-   ```
-   Change the password before deploying.
+## Desarrollo Local
 
-4. Create your local `.Renviron` file in the project directory using `.Renviron.example` as a template:
-   ```env
-   F1_SHEET_ID="your-google-sheet-id-here"
-   F1_DB_PATH="usuarios.sqlite"
-   F1_JSON_PATH="f1-service-account.json"
-   F1_YEAR="2026"
-   F1_REMEMBER_DAYS="90"
-   OPENF1_USERNAME=""
-   OPENF1_PASSWORD=""
-   ```
-   *Note: Never commit your actual `.Renviron`, `.sqlite`, or `.json` files.*
+```bash
+npm install
+npm run dev       # Arranca en modo Demo interactivo si aún no tienes .env
+npm test          # Tests unitarios del reglamento, desempates, 75% y 12 premios
+npm run build     # Build de producción para Firebase Hosting
+```
 
-   OpenF1 restricts global API access while a live session is in progress.
-   Set `OPENF1_USERNAME` and `OPENF1_PASSWORD` (the app requests and caches the
-   access token automatically) or set `OPENF1_TOKEN` directly. Without
-   credentials the app still works outside live sessions.
+## Puesta en marcha en Firebase (0 € / Plan Spark)
 
-5. Run the application:
-   ```R
-   shiny::runApp('app.r')
-   ```
-
-## Session persistence
-
-"Remember me" tokens are stored in the `remember_tokens` table of the SQLite
-database (in addition to the browser cookie). This means the SQLite file must
-persist across application restarts (avoid ephemeral filesystems). If the
-hosting platform restarts the app or wipes the filesystem, users will need to
-log in again.
-
-## API Provider
-Live session results and driver grids are powered by the excellent [OpenF1 API](https://openf1.org/docs).
+Sigue la guía detallada paso a paso en [FIREBASE_SETUP.md](./FIREBASE_SETUP.md).
