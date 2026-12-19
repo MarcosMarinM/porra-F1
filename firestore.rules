@@ -37,11 +37,10 @@ service cloud.firestore {
 
     function isSessionOpen(year, sessionId) {
       let seasonPath = /databases/$(database)/documents/seasons/$(string(year));
-      let seasonData = exists(seasonPath) ? get(seasonPath).data : null;
-      return seasonData == null
-        || !(seasonData.sessionLocks is map)
-        || !(sessionId in seasonData.sessionLocks)
-        || request.time < seasonData.sessionLocks[sessionId];
+      return !exists(seasonPath)
+        || !('sessionLocks' in get(seasonPath).data)
+        || !(sessionId in get(seasonPath).data.sessionLocks)
+        || request.time < get(seasonPath).data.sessionLocks[sessionId];
     }
 
     function isValidPredictionEntry(entry, uid) {
