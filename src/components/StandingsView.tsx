@@ -8,6 +8,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { getGpFlag, makeResultKey, SESSION_VALUES } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import { getExactAndPartialPoints } from '../domain/scoring';
 import type {
   League,
@@ -26,7 +27,7 @@ interface StandingsViewProps {
   season: SeasonData;
   ranking: RankingRow[];
   scored: ScoredPrediction[];
-  t: (key: string) => string;
+  t: TranslateFn;
   translateSession: (s: SessionType) => string;
 }
 
@@ -102,7 +103,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         <div ref={leaderboardRef} className="f1-panel overflow-hidden">
           <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
             <span className="font-bold tracking-[0.16em] text-sm text-white">
-              LA CARRERA MÁS SURREALIST
+              {t('app_title')}
             </span>
             <span className="font-mono-f1 text-xs text-zinc-400">
               {league?.name} · {season.year}
@@ -138,7 +139,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               <div className="grid grid-cols-12 px-5 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 bg-[#0e0e13]">
                 <div className="col-span-2">{t('col_rank')}</div>
                 <div className="col-span-5">{t('col_pilot')}</div>
-                <div className="col-span-2 text-right">GAP</div>
+                <div className="col-span-2 text-right">{t('col_gap')}</div>
                 <div className="col-span-3 text-right">{t('col_pts')}</div>
               </div>
 
@@ -194,7 +195,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
 
                       <div className="col-span-2 text-right font-mono-f1 text-xs text-zinc-500">
                         {row.gapToLeader === 0 ? (
-                          <span className="text-zinc-300">LDR</span>
+                          <span className="text-zinc-300">{t('leader_abbr')}</span>
                         ) : (
                           `-${row.gapToLeader}`
                         )}
@@ -221,13 +222,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     {expanded && (
                       <div className="px-5 py-2.5 bg-[#0b0b0e] border-t border-white/[0.05] text-[11px] flex flex-wrap gap-x-5 gap-y-1 font-mono-f1 text-zinc-400">
                         <span>
-                          Plenos: <strong className="text-white">{row.tbPlenos}</strong>
+                          {t('tb_plenos')}: <strong className="text-white">{row.tbPlenos}</strong>
                         </span>
                         <span>
-                          Vic. Car: <strong className="text-white">{row.tbWinsRace}</strong>
+                          {t('tb_wins_race')}:{' '}
+                          <strong className="text-white">{row.tbWinsRace}</strong>
                         </span>
                         <span>
-                          Vic. Q/S:{' '}
+                          {t('tb_wins_qs')}:{' '}
                           <strong className="text-white">
                             {row.tbWinsQuali}/{row.tbWinsSprint}
                           </strong>
@@ -253,7 +255,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         <div ref={breakdownRef} className="f1-panel overflow-hidden">
           <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
             <span className="font-bold tracking-[0.16em] text-sm text-white">
-              ANÁLISIS · {selectedGp.toUpperCase()}
+              {t('analysis_capture_prefix')} · {selectedGp.toUpperCase()}
             </span>
             <span className="font-mono-f1 text-xs text-zinc-400">{league?.name}</span>
           </div>
@@ -347,7 +349,9 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         </span>
                       </div>
                       <span className="font-mono-f1 text-xs font-bold text-zinc-200">
-                        {row.conResultado ? `${row.ptsTotal} ${t('pts_suffix')}` : 'Pendiente'}
+                        {row.conResultado
+                          ? `${row.ptsTotal} ${t('pts_suffix')}`
+                          : t('status_pending')}
                       </span>
                     </div>
 
@@ -367,8 +371,8 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           <div>
                             <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1.5">
                               {t('porra_label')} ·{' '}
-                              <span className="text-emerald-400">● exacto</span>{' '}
-                              <span className="text-amber-400">◐ semi</span>
+                              <span className="text-emerald-400">● {t('hit_exact_legend')}</span>{' '}
+                              <span className="text-amber-400">◐ {t('hit_partial_legend')}</span>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                               {picksArr.map((p, i) => (
@@ -393,14 +397,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           <div className="flex flex-wrap gap-5 pt-1 text-xs text-zinc-400">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono-f1 font-bold text-fuchsia-400">VR</span>
-                              <span>Real:</span>
+                              <span>{t('real_abbr')}</span>
                               <DriverBadge
                                 acronym={real.vueltaRapida}
                                 driversMap={driversMap}
                                 variant="vr"
                                 size="sm"
                               />
-                              <span>Apu:</span>
+                              <span>{t('pick_abbr')}</span>
                               <DriverBadge
                                 acronym={row.vueltaRapida}
                                 driversMap={driversMap}
@@ -411,14 +415,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             </div>
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono-f1 font-bold text-amber-400">MAZ</span>
-                              <span>Real:</span>
+                              <span>{t('real_abbr')}</span>
                               <DriverBadge
                                 acronym={real.mazepin}
                                 driversMap={driversMap}
                                 variant="maz"
                                 size="sm"
                               />
-                              <span>Apu:</span>
+                              <span>{t('pick_abbr')}</span>
                               <DriverBadge
                                 acronym={row.mazepin}
                                 driversMap={driversMap}

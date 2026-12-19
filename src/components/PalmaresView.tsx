@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Calendar, Medal, Trophy } from 'lucide-react';
-import { AVAILABLE_YEARS } from '../domain/constants';
+import { getAvailableYears, getCurrentRealYear } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import { computeRanking, scoreAllPredictions } from '../domain/scoring';
 import type { League, RankingRow, SeasonData, SessionBetsDoc } from '../domain/types';
 import { loadAllLeagueBets, loadSeason } from '../services/dataService';
@@ -9,6 +10,7 @@ import { PilotCodeBadge } from './DriverBadge';
 interface PalmaresViewProps {
   league: League | null;
   activeYear: number;
+  t: TranslateFn;
   onSelectYear: (year: number, goToTab?: 'standings' | 'submit') => void;
 }
 
@@ -16,17 +18,21 @@ interface SeasonSummary {
   year: number;
   ranking: RankingRow[];
   totalSessions: number;
+  gpCount: number;
   isFuture: boolean;
 }
 
 export const PalmaresView: React.FC<PalmaresViewProps> = ({
   league,
   activeYear,
+  t,
   onSelectYear,
 }) => {
   const [loading, setLoading] = useState(true);
   const [allBetsDocs, setAllBetsDocs] = useState<SessionBetsDoc[]>([]);
   const [seasonsMap, setSeasonsMap] = useState<Record<number, SeasonData>>({});
+
+  const years = useMemo(() => getAvailableYears([activeYear]), [activeYear]);
 
   useEffect(() => {
     if (!league) {
@@ -37,7 +43,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
     setLoading(true);
     Promise.all([
       loadAllLeagueBets(league.id),
-      Promise.all(AVAILABLE_YEARS.map((y) => loadSeason(y).then((s) => [y, s] as const))),
+      Promise.all(years.map((y) => loadSeason(y).then((s) => [y, s] as const))),
     ])
       .then(([docs, seasonPairs]) => {
         if (cancelled) return;
@@ -51,7 +57,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [league?.id]);
+  }, [league?.id, years]);
 
   const { seasonSummaries, allTimeTable } = useMemo(() => {
     const aliases = league?.legacyAliases ?? {};
@@ -86,19 +92,22 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
       }
     >();
 
-    for (const yr of AVAILABLE_YEARS) {
+    const currentRealYear = getCurrentRealYear();
+
+    for (const yr of years) {
       const season = seasonsMap[yr];
       const yrDocs = allBetsDocs.filter((d) => d.year === yr);
       const yrBets = normalizeEntries(yrDocs);
       const scored = season ? scoreAllPredictions(yrBets, season.results, yr) : [];
       const ranking = season ? computeRanking(scored, league?.members, season.calendar) : [];
       const hasResults = season ? Object.keys(season.results || {}).length > 0 : false;
-      const isFuture = !hasResults && yr >= 2027;
+      const isFuture = !hasResults && yr > currentRealYear;
 
       summaries.push({
         year: yr,
         ranking,
         totalSessions: yrDocs.length,
+        gpCount: season?.calendar.length ?? 0,
         isFuture,
       });
 
@@ -140,12 +149,12 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
     });
 
     return { seasonSummaries: summaries, allTimeTable: sortedAllTime };
-  }, [allBetsDocs, seasonsMap, league]);
+  }, [allBetsDocs, seasonsMap, league, years]);
 
   if (!league) {
     return (
       <div className="f1-panel py-14 px-6 text-center text-sm text-zinc-500">
-        Selecciona una liga para ver su palmarés histórico.
+        {t('palmares_select_league')}
       </div>
     );
   }
@@ -153,37 +162,37 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
   if (loading) {
     return (
       <div className="f1-panel py-14 px-6 text-center text-sm text-zinc-400">
-        Cargando historial completo de temporadas...
+        {t('palmares_loading')}
       </div>
     );
   }
 
-  const future2027 = seasonSummaries.find((s) => s.year === 2027);
+  const nextUpcoming = seasonSummaries.find((s) => s.isFuture && s.gpCount > 0);
   const completedSeasons = seasonSummaries.filter((s) => s.ranking.length > 0);
 
   return (
     <div className="space-y-8">
-      {/* 2027 Ready Banner */}
-      {future2027 && (
+      {/* Upcoming Season Open Callout (dynamic for currentYear + 1) */}
+      {nextUpcoming && (
         <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-2 border-l-[#e10600]">
           <div className="flex items-start gap-3">
             <Calendar className="w-5 h-5 text-[#e10600] shrink-0 mt-0.5" />
             <div>
               <div className="text-sm font-bold text-white">
-                Temporada 2027 abierta · 24 Grandes Premios disponibles
+                {t('palmares_next_open_title', {
+                  year: nextUpcoming.year,
+                  count: nextUpcoming.gpCount,
+                })}
               </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Calendario oficial de OpenF1 cargado (incluye Portugal, Turquía y 10 fines de semana
-                al esprint). Ya puedes enviar tus pronósticos anticipados.
-              </p>
+              <p className="text-xs text-zinc-400 mt-0.5">{t('palmares_next_open_desc')}</p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => onSelectYear(2027, 'submit')}
+            onClick={() => onSelectYear(nextUpcoming.year, 'submit')}
             className="shrink-0 px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
           >
-            <span>Ir a 2027</span>
+            <span>{t('palmares_go_year', { year: nextUpcoming.year })}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -192,25 +201,25 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
       {/* All-Time Hall of Fame Table */}
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          Clasificación histórica acumulada · {league.name}
+          {t('palmares_alltime_title', { league: league.name })}
         </h3>
 
         {allTimeTable.length === 0 ? (
           <div className="f1-panel py-12 px-6 text-center text-sm text-zinc-500">
-            Aún no hay temporadas puntuadas en esta liga.
+            {t('palmares_empty')}
           </div>
         ) : (
           <div className="f1-panel overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 border-b border-white/[0.06] bg-[#0e0e13]">
-                  <th className="py-2.5 pl-5 text-left">#</th>
-                  <th className="py-2.5 text-left">Piloto</th>
-                  <th className="py-2.5 text-center">Títulos</th>
-                  <th className="py-2.5 text-right">Pts totales</th>
-                  <th className="py-2.5 text-right">Mejor año</th>
-                  <th className="py-2.5 text-right">Vic. carrera</th>
-                  <th className="py-2.5 pr-5 text-right">Mazepins</th>
+                  <th className="py-2.5 pl-5 text-left">{t('col_rank')}</th>
+                  <th className="py-2.5 text-left">{t('col_pilot')}</th>
+                  <th className="py-2.5 text-center">{t('palmares_col_titles')}</th>
+                  <th className="py-2.5 text-right">{t('palmares_col_total_pts')}</th>
+                  <th className="py-2.5 text-right">{t('palmares_col_best_year')}</th>
+                  <th className="py-2.5 text-right">{t('palmares_col_race_wins')}</th>
+                  <th className="py-2.5 pr-5 text-right">{t('palmares_col_mazepins')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
@@ -262,7 +271,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
       {/* Season-by-Season Champions List */}
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          Palmarés por temporada ({completedSeasons.length})
+          {t('palmares_by_season', { count: completedSeasons.length })}
         </h3>
 
         <div className="f1-panel divide-y divide-white/[0.06]">
@@ -293,7 +302,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
                         size="sm"
                       />
                       <span className="font-mono-f1 text-xs font-bold text-zinc-300">
-                        {r.total} pts
+                        {r.total} {t('pts_suffix')}
                       </span>
                     </div>
                   ))}
@@ -305,7 +314,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
                 onClick={() => onSelectYear(s.year, 'standings')}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300 hover:text-white self-start md:self-center cursor-pointer"
               >
-                <span>Explorar {s.year}</span>
+                <span>{t('palmares_explore_year', { year: s.year })}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

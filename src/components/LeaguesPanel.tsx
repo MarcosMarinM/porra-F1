@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Crown,
@@ -10,8 +11,10 @@ import {
   RefreshCw,
   Trash2,
   UserMinus,
+  X,
 } from 'lucide-react';
 import { generateInviteCode } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import type { League, LeagueVisibility, UserProfile } from '../domain/types';
 import { PilotCodeBadge } from './DriverBadge';
 
@@ -21,6 +24,7 @@ interface LeaguesPanelProps {
   publicLeagues: League[];
   activeLeagueId: string | null;
   activeYear: number;
+  t: TranslateFn;
   onSelectLeague: (leagueId: string) => void;
   onCreateLeague: (input: {
     name: string;
@@ -62,12 +66,143 @@ const Switch: React.FC<{ checked: boolean; onChange: (v: boolean) => void }> = (
   </button>
 );
 
+const DeleteLeagueModal: React.FC<{
+  league: League;
+  t: TranslateFn;
+  onCancel: () => void;
+  onConfirm: () => Promise<void>;
+}> = ({ league, t, onCancel, onConfirm }) => {
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [typedName, setTypedName] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(5);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const id = window.setTimeout(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearTimeout(id);
+  }, [secondsLeft]);
+
+  const nameMatches = typedName.trim() === league.name.trim();
+  const canDelete = acknowledged && nameMatches && secondsLeft === 0 && !deleting;
+
+  const handleConfirm = async () => {
+    if (!canDelete) return;
+    setDeleting(true);
+    try {
+      await onConfirm();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="f1-panel max-w-md w-full overflow-hidden border-t-2 border-t-[#e10600]">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-[#e10600] shrink-0" />
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#e10600]">
+                {t('delete_modal_kicker')}
+              </div>
+              <h3 className="text-base font-bold text-white">{t('delete_modal_title')}</h3>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={deleting}
+            className="p-1.5 rounded text-zinc-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="px-3.5 py-3 rounded-md bg-red-500/10 border-l-2 border-red-500 text-xs text-red-100 leading-relaxed">
+            {t('delete_modal_warning', {
+              name: league.name,
+              count: league.memberCount,
+              code: league.inviteCode,
+            })}
+          </div>
+
+          <label className="flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(e) => setAcknowledged(e.target.checked)}
+              className="mt-0.5 accent-[#e10600] cursor-pointer"
+            />
+            <span>{t('delete_modal_check_label')}</span>
+          </label>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-zinc-300">
+              {t('delete_modal_type_label')}
+            </label>
+            <div className="px-3 py-1.5 rounded bg-[#0b0b0e] border border-white/[0.08] font-mono-f1 text-xs font-bold text-zinc-200 select-all">
+              {league.name}
+            </div>
+            <input
+              type="text"
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+              placeholder={league.name}
+              autoComplete="off"
+              className={`w-full bg-[#0b0b0e] border rounded-md px-3 py-2 text-sm text-white outline-none ${
+                nameMatches
+                  ? 'border-emerald-500/60'
+                  : 'border-white/15 focus:border-white/35'
+              }`}
+            />
+            {nameMatches && (
+              <div className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                <Check className="w-3.5 h-3.5" />
+                <span>{t('delete_modal_match_ok')}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/[0.06]">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={deleting}
+              className="px-4 py-2 rounded-md text-xs font-semibold text-zinc-400 hover:text-white cursor-pointer"
+            >
+              {t('cancel_btn')}
+            </button>
+            <button
+              type="button"
+              disabled={!canDelete}
+              onClick={handleConfirm}
+              className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-35 text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>
+                {deleting
+                  ? t('delete_modal_deleting')
+                  : secondsLeft > 0
+                    ? t('delete_modal_wait_btn', { seconds: secondsLeft })
+                    : t('delete_modal_confirm_btn')}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   user,
   myLeagues,
   publicLeagues,
   activeLeagueId,
   activeYear,
+  t,
   onSelectLeague,
   onCreateLeague,
   onJoinByCode,
@@ -83,6 +218,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<League | null>(null);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -105,7 +241,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
       return;
     }
     if (name.trim().length < 2) {
-      setFeedback({ type: 'err', text: 'El nombre de la liga debe tener al menos 2 caracteres.' });
+      setFeedback({ type: 'err', text: t('league_name_min_err') });
       return;
     }
     setBusy(true);
@@ -124,7 +260,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
       setName('');
       setDescription('');
       setShowCreate(false);
-      setFeedback({ type: 'ok', text: 'Liga creada correctamente.' });
+      setFeedback({ type: 'ok', text: t('league_created_ok') });
     } catch (err: unknown) {
       setFeedback({ type: 'err', text: (err as Error).message });
     } finally {
@@ -144,7 +280,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
     try {
       await onJoinByCode(inviteInput.trim());
       setInviteInput('');
-      setFeedback({ type: 'ok', text: 'Te has unido a la liga.' });
+      setFeedback({ type: 'ok', text: t('league_joined_ok') });
     } catch (err: unknown) {
       setFeedback({ type: 'err', text: (err as Error).message });
     } finally {
@@ -154,7 +290,11 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
   const copyInviteLink = async (league: League) => {
     const url = `${window.location.origin}/?join=${league.inviteCode}`;
-    const text = `Únete a mi porra de F1 "${league.name}"\nCódigo: ${league.inviteCode}\n${url}`;
+    const text = t('league_invite_share_text', {
+      name: league.name,
+      code: league.inviteCode,
+      url,
+    });
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(league.id);
@@ -166,13 +306,30 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
   return (
     <div className="space-y-8">
+      {deleteTarget && (
+        <DeleteLeagueModal
+          league={deleteTarget}
+          t={t}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={async () => {
+            const deletedName = deleteTarget.name;
+            try {
+              await onDeleteLeague(deleteTarget.id);
+              setDeleteTarget(null);
+              setFeedback({ type: 'ok', text: t('league_deleted_ok', { name: deletedName }) });
+            } catch (err: unknown) {
+              setDeleteTarget(null);
+              setFeedback({ type: 'err', text: (err as Error).message });
+            }
+          }}
+        />
+      )}
+
       {/* Compact Header + Actions Bar */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-white/[0.08]">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Ligas</h2>
-          <p className="text-sm text-zinc-400 mt-0.5">
-            Compite en ligas privadas por invitación o únete a campeonatos públicos abiertos.
-          </p>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('tab_leagues')}</h2>
+          <p className="text-sm text-zinc-400 mt-0.5">{t('leagues_subtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -181,7 +338,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
               type="text"
               value={inviteInput}
               onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
-              placeholder="Código (ej. SUR-26F)"
+              placeholder={t('league_code_placeholder')}
               maxLength={10}
               className="w-40 bg-[#121217] border border-white/10 focus:border-white/30 rounded-l-md px-3 py-2 font-mono-f1 uppercase tracking-wider text-xs text-white outline-none"
             />
@@ -190,7 +347,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
               disabled={busy || !inviteInput.trim()}
               className="px-3.5 py-2 rounded-r-md bg-white/10 hover:bg-white/15 border border-l-0 border-white/10 text-xs font-semibold text-white disabled:opacity-35 cursor-pointer"
             >
-              Unirme
+              {t('join_btn')}
             </button>
           </form>
 
@@ -200,7 +357,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
             className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>{showCreate ? 'Cancelar' : 'Nueva liga'}</span>
+            <span>{showCreate ? t('cancel_btn') : t('new_league_btn')}</span>
           </button>
         </div>
       </div>
@@ -217,21 +374,20 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
         </div>
       )}
 
-      {/* Clean Editorial Create League Form (no nested boxes, no loud borders) */}
+      {/* Clean Editorial Create League Form */}
       {showCreate && (
         <form onSubmit={handleCreate} className="f1-panel p-6 space-y-6">
           <div className="flex items-center justify-between pb-4 border-b border-white/[0.07]">
             <div>
-              <h3 className="text-base font-bold text-white">Crear nueva liga</h3>
-              <p className="text-xs text-zinc-400">Temporada {activeYear}</p>
+              <h3 className="text-base font-bold text-white">{t('create_league_title')}</h3>
+              <p className="text-xs text-zinc-400">{t('season_year', { year: activeYear })}</p>
             </div>
           </div>
 
-          {/* Basic info */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Nombre de la liga
+                {t('league_name_label')}
               </label>
               <input
                 type="text"
@@ -239,35 +395,35 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={60}
-                placeholder="Ej. Porra Paddock 2026"
+                placeholder={t('league_name_placeholder', { year: activeYear })}
                 className="w-full bg-[#0b0b0e] border border-white/12 focus:border-white/35 rounded-md px-3 py-2 text-sm text-white outline-none"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Descripción <span className="text-zinc-500 font-normal">(opcional)</span>
+                {t('league_desc_label')}{' '}
+                <span className="text-zinc-500 font-normal">{t('optional_label')}</span>
               </label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 maxLength={140}
-                placeholder="Ej. Liga de colegas · el último paga las cañas"
+                placeholder={t('league_desc_placeholder')}
                 className="w-full bg-[#0b0b0e] border border-white/12 focus:border-white/35 rounded-md px-3 py-2 text-sm text-white outline-none"
               />
             </div>
           </div>
 
-          {/* Flat Settings Rows separated by subtle hairlines */}
           <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
             {/* Access Type & Capacity */}
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-sm font-semibold text-white">Tipo de acceso</div>
+                <div className="text-sm font-semibold text-white">{t('league_access_type')}</div>
                 <div className="text-xs text-zinc-400 mt-0.5">
                   {visibility === 'private'
-                    ? 'Solo con código de invitación y plazas limitadas.'
-                    : 'Visible en el directorio público y abierta a todo el mundo sin límite.'}
+                    ? t('league_access_private_desc')
+                    : t('league_access_public_desc')}
                 </div>
               </div>
               <div className="flex items-center gap-3 self-start sm:self-center">
@@ -284,7 +440,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    Privada
+                    {t('visibility_private')}
                   </button>
                   <button
                     type="button"
@@ -298,7 +454,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    Pública
+                    {t('visibility_public')}
                   </button>
                 </div>
 
@@ -308,38 +464,40 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       type="button"
                       onClick={() => setMaxPlayers((n) => Math.max(2, n - 1))}
                       className="px-2 py-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                      aria-label="Reducir plazas"
+                      aria-label={t('decrease_seats')}
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
                     <span className="px-2.5 text-xs font-mono-f1 font-bold text-white">
-                      {maxPlayers} plazas
+                      {t('seats_count', { count: maxPlayers })}
                     </span>
                     <button
                       type="button"
                       onClick={() => setMaxPlayers((n) => Math.min(50, n + 1))}
                       className="px-2 py-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                      aria-label="Aumentar plazas"
+                      aria-label={t('increase_seats')}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ) : (
-                  <span className="text-xs font-mono-f1 text-zinc-400 px-2">∞ plazas</span>
+                  <span className="text-xs font-mono-f1 text-zinc-400 px-2">
+                    {t('seats_infinite')}
+                  </span>
                 )}
               </div>
             </div>
 
-            {/* Pre-session visibility (Parc Fermé vs Open) */}
+            {/* Pre-session visibility */}
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <div className="text-sm font-semibold text-white">
-                  Visibilidad antes del inicio de sesión
+                  {t('league_presession_title')}
                 </div>
                 <div className="text-xs text-zinc-400 mt-0.5">
                   {parcFerme
-                    ? 'Parque Cerrado: las porras rivales quedan ocultas hasta la hora oficial de inicio.'
-                    : 'Porras Abiertas: los pronósticos enviados se muestran al instante en el historial.'}
+                    ? t('league_presession_pf_desc')
+                    : t('league_presession_open_desc')}
                 </div>
               </div>
               <div className="f1-segmented self-start sm:self-center">
@@ -350,7 +508,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     parcFerme ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Parque Cerrado
+                  {t('parc_ferme_badge')}
                 </button>
                 <button
                   type="button"
@@ -359,7 +517,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     !parcFerme ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Porras Abiertas
+                  {t('open_bets_badge')}
                 </button>
               </div>
             </div>
@@ -367,24 +525,21 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
             {/* Anti-copy 75% rule */}
             <div className="py-4 flex items-center justify-between gap-4">
               <div>
-                <div className="text-sm font-semibold text-white">Regla anti-copia del 75 %</div>
-                <div className="text-xs text-zinc-400 mt-0.5">
-                  Impide enviar una porra con un 75 % o más de coincidencias con otro jugador de la
-                  liga.
-                </div>
+                <div className="text-sm font-semibold text-white">{t('league_anticopy_title')}</div>
+                <div className="text-xs text-zinc-400 mt-0.5">{t('league_anticopy_desc')}</div>
               </div>
               <Switch checked={similarityRuleEnabled} onChange={setSimilarityRuleEnabled} />
             </div>
 
-            {/* Guest spectators (only relevant for private) */}
+            {/* Guest spectators */}
             {visibility === 'private' && (
               <div className="py-4 flex items-center justify-between gap-4">
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    Permitir espectadores invitados
+                    {t('league_spectators_title')}
                   </div>
                   <div className="text-xs text-zinc-400 mt-0.5">
-                    Cualquiera con el enlace podrá consultar la clasificación en solo lectura.
+                    {t('league_spectators_desc')}
                   </div>
                 </div>
                 <Switch checked={allowGuestSpectators} onChange={setAllowGuestSpectators} />
@@ -398,31 +553,30 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
               onClick={() => setShowCreate(false)}
               className="px-4 py-2 rounded-md text-xs font-semibold text-zinc-400 hover:text-white cursor-pointer"
             >
-              Cancelar
+              {t('cancel_btn')}
             </button>
             <button
               type="submit"
               disabled={busy}
               className="px-5 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs cursor-pointer"
             >
-              {busy ? 'Creando...' : 'Crear liga'}
+              {busy ? t('creating_btn') : t('create_league_btn')}
             </button>
           </div>
         </form>
       )}
 
-      {/* My Leagues — Clean Flat List */}
+      {/* My Leagues */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            {user ? 'Mis ligas' : 'Ligas visibles'} ({myLeagues.length})
+            {user ? t('my_leagues_title') : t('visible_leagues_title')} ({myLeagues.length})
           </h3>
         </div>
 
         {myLeagues.length === 0 ? (
           <div className="f1-panel py-10 px-6 text-center text-sm text-zinc-500">
-            Todavía no formas parte de ninguna liga. Crea una nueva o únete a una liga pública
-            abajo.
+            {t('no_leagues_yet')}
           </div>
         ) : (
           <div className="f1-panel divide-y divide-white/[0.06] overflow-hidden">
@@ -443,12 +597,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       <span className="font-bold text-white text-sm">{league.name}</span>
                       {selected && (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[#e10600]">
-                          ● Activa
+                          {t('active_badge')}
                         </span>
                       )}
                       {isAdmin && (
                         <span className="text-[11px] text-zinc-400 inline-flex items-center gap-1">
-                          <Crown className="w-3 h-3 text-amber-400" /> Admin
+                          <Crown className="w-3 h-3 text-amber-400" /> {t('admin_badge')}
                         </span>
                       )}
                     </div>
@@ -464,13 +618,17 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         ) : (
                           <Lock className="w-3 h-3" />
                         )}
-                        {league.visibility === 'public' ? 'Pública' : 'Privada'}
+                        {league.visibility === 'public'
+                          ? t('visibility_public')
+                          : t('visibility_private')}
                       </span>
                       <span className="font-mono-f1">
-                        {league.memberCount}/{league.maxPlayers ?? '∞'} pilotos
+                        {league.memberCount}/{league.maxPlayers ?? '∞'} {t('pilots_count_suffix')}
                       </span>
-                      <span>{league.parcFerme ? 'Parque Cerrado' : 'Porras Abiertas'}</span>
-                      {league.similarityRuleEnabled && <span>Anti-copia 75 %</span>}
+                      <span>
+                        {league.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
+                      </span>
+                      {league.similarityRuleEnabled && <span>{t('anticopy_short')}</span>}
                     </div>
                   </div>
 
@@ -487,12 +645,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       {copiedId === league.id ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Copiado</span>
+                          <span>{t('copied_btn')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span>Invitar</span>
+                          <span>{t('invite_btn')}</span>
                         </>
                       )}
                     </button>
@@ -504,19 +662,21 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
         )}
       </section>
 
-      {/* Per-League Admin Settings (clean flat rows, only for creator) */}
+      {/* Per-League Admin Settings */}
       {isActiveAdmin && activeLeague && (
         <section className="space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            Ajustes de administración · {activeLeague.name}
+            {t('league_admin_section', { name: activeLeague.name })}
           </h3>
 
           <div className="f1-panel divide-y divide-white/[0.06] px-5">
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-white">Visibilidad pre-sesión</div>
+                <div className="text-sm font-semibold text-white">
+                  {t('league_presession_short')}
+                </div>
                 <div className="text-xs text-zinc-400">
-                  Cambia entre Parque Cerrado y Porras Abiertas en cualquier momento.
+                  {t('league_presession_switch_desc')}
                 </div>
               </div>
               <div className="f1-segmented self-start sm:self-center">
@@ -527,7 +687,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     activeLeague.parcFerme ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Parque Cerrado
+                  {t('parc_ferme_badge')}
                 </button>
                 <button
                   type="button"
@@ -538,17 +698,15 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Porras Abiertas
+                  {t('open_bets_badge')}
                 </button>
               </div>
             </div>
 
             <div className="py-4 flex items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-white">Regla anti-copia del 75 %</div>
-                <div className="text-xs text-zinc-400">
-                  Bloquea pronósticos demasiado parecidos a los ya enviados.
-                </div>
+                <div className="text-sm font-semibold text-white">{t('league_anticopy_title')}</div>
+                <div className="text-xs text-zinc-400">{t('league_anticopy_short_desc')}</div>
               </div>
               <Switch
                 checked={activeLeague.similarityRuleEnabled}
@@ -559,10 +717,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
             {activeLeague.visibility === 'private' && (
               <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">Plazas máximas</div>
+                  <div className="text-sm font-semibold text-white">{t('league_max_seats')}</div>
                   <div className="text-xs text-zinc-400">
-                    Actualmente {activeLeague.memberCount} de {activeLeague.maxPlayers ?? '∞'}{' '}
-                    ocupadas.
+                    {t('league_seats_occupied', {
+                      count: activeLeague.memberCount,
+                      max: activeLeague.maxPlayers ?? '∞',
+                    })}
                   </div>
                 </div>
                 <div className="inline-flex items-center border border-white/12 rounded-md bg-[#0b0b0e] self-start sm:self-center">
@@ -578,6 +738,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       })
                     }
                     className="px-2.5 py-1.5 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    aria-label={t('decrease_seats')}
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -593,6 +754,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       })
                     }
                     className="px-2.5 py-1.5 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    aria-label={t('increase_seats')}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -602,7 +764,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
             <div className="py-4 flex items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-white">Código de invitación</div>
+                <div className="text-sm font-semibold text-white">{t('league_invite_code')}</div>
                 <div className="text-xs text-zinc-400 font-mono-f1 mt-0.5">
                   {activeLeague.inviteCode}
                 </div>
@@ -615,14 +777,14 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Regenerar</span>
+                <span>{t('regenerate_btn')}</span>
               </button>
             </div>
 
             {/* Members */}
             <div className="py-4 space-y-3">
               <div className="text-xs font-semibold text-zinc-400">
-                Pilotos inscritos ({activeLeague.memberCount})
+                {t('league_members_title', { count: activeLeague.memberCount })}
               </div>
               <div className="divide-y divide-white/[0.05] border border-white/[0.06] rounded-md">
                 {Object.values(activeLeague.members).map((m) => {
@@ -645,7 +807,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         <span className="text-xs text-zinc-300 truncate">{m.displayName}</span>
                         {isLegacySeat && (
                           <span className="text-[11px] text-zinc-500">
-                            (histórico · pendiente de login)
+                            {t('legacy_pending_login')}
                           </span>
                         )}
                       </div>
@@ -660,7 +822,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                             }}
                             className="bg-[#0b0b0e] border border-white/12 rounded px-2 py-1 text-[11px] text-zinc-300 outline-none"
                           >
-                            <option value="">Vincular manualmente...</option>
+                            <option value="">{t('link_manually')}</option>
                             {realMembers.map((rm) => (
                               <option key={rm.uid} value={rm.uid}>
                                 {rm.pilotCode} ({rm.displayName})
@@ -673,12 +835,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                             type="button"
                             onClick={() => onKickMember(activeLeague.id, m.uid)}
                             className="p-1.5 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
-                            title="Expulsar de la liga"
+                            title={t('kick_member_title')}
                           >
                             <UserMinus className="w-3.5 h-3.5" />
                           </button>
                         ) : (
-                          <span className="text-[11px] text-zinc-500">Creador</span>
+                          <span className="text-[11px] text-zinc-500">{t('creator_badge')}</span>
                         )}
                       </div>
                     </div>
@@ -690,30 +852,26 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
             <div className="py-3.5 flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`¿Eliminar la liga "${activeLeague.name}"?`)) {
-                    onDeleteLeague(activeLeague.id);
-                  }
-                }}
+                onClick={() => setDeleteTarget(activeLeague)}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-red-400 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Eliminar liga</span>
+                <span>{t('delete_league_btn')}</span>
               </button>
             </div>
           </div>
         </section>
       )}
 
-      {/* Public Leagues Directory — Clean Flat Table */}
+      {/* Public Leagues Directory */}
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          Ligas públicas ({publicLeagues.length})
+          {t('public_leagues_title', { count: publicLeagues.length })}
         </h3>
 
         {publicLeagues.length === 0 ? (
           <div className="f1-panel py-10 px-6 text-center text-sm text-zinc-500">
-            Aún no hay ligas públicas abiertas.
+            {t('no_public_leagues')}
           </div>
         ) : (
           <div className="f1-panel divide-y divide-white/[0.06] overflow-hidden">
@@ -735,8 +893,10 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       <p className="text-xs text-zinc-400 mt-0.5">{league.description}</p>
                     )}
                     <div className="flex gap-3 mt-1 text-xs text-zinc-500">
-                      <span>{league.parcFerme ? 'Parque Cerrado' : 'Porras Abiertas'}</span>
-                      <span>Temporada {league.seasonYear}</span>
+                      <span>
+                        {league.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
+                      </span>
+                      <span>{t('season_year', { year: league.seasonYear })}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -745,7 +905,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       onClick={() => onSelectLeague(league.id)}
                       className="px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
                     >
-                      Ver
+                      {t('view_btn')}
                     </button>
                     {!joined ? (
                       <button
@@ -759,7 +919,10 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                           setBusy(true);
                           try {
                             await onJoinPublic(league.id);
-                            setFeedback({ type: 'ok', text: `Te has unido a "${league.name}".` });
+                            setFeedback({
+                              type: 'ok',
+                              text: t('league_joined_named_ok', { name: league.name }),
+                            });
                           } catch (err: unknown) {
                             setFeedback({ type: 'err', text: (err as Error).message });
                           } finally {
@@ -768,10 +931,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         }}
                         className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 text-black font-semibold text-xs cursor-pointer"
                       >
-                        Unirme
+                        {t('join_btn')}
                       </button>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-400 px-2">Inscrito</span>
+                      <span className="text-xs font-semibold text-emerald-400 px-2">
+                        {t('joined_badge')}
+                      </span>
                     )}
                   </div>
                 </div>

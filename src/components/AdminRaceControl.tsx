@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
-import { getGpFlag, makeResultKey, SESSION_VALUES } from '../domain/constants';
+import { getAvailableYears, getGpFlag, makeResultKey, SESSION_VALUES } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import type {
   League,
   ResultOverride,
@@ -17,6 +18,8 @@ interface AdminRaceControlProps {
   league: League | null;
   season: SeasonData;
   sessionBets: SessionBetsDoc[];
+  t: TranslateFn;
+  translateSession: (s: SessionType) => string;
   onSeasonUpdated: (season: SeasonData) => Promise<void>;
   onSaveOverride: (gp: string, sesion: SessionType, ov: ResultOverride) => Promise<void>;
   onUploadTranslations: (bundle: Partial<TranslationsBundle>) => Promise<void>;
@@ -29,6 +32,8 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
   league,
   season,
   sessionBets,
+  t,
+  translateSession,
   onSeasonUpdated,
   onSaveOverride,
   onUploadTranslations,
@@ -38,6 +43,8 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
   const [syncing, setSyncing] = useState(false);
   const [syncLog, setSyncLog] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const yearsAsc = useMemo(() => [...getAvailableYears([season.year])].reverse(), [season.year]);
 
   const [ovGp, setOvGp] = useState(season.calendar[0] ?? '');
   const [ovSes, setOvSes] = useState<SessionType>('Carrera');
@@ -59,7 +66,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
   const handleOpenF1Sync = async () => {
     setSyncing(true);
     setStatusMsg(null);
-    setSyncLog('Conectando con OpenF1...');
+    setSyncLog(t('admin_sync_connecting'));
     try {
       const updated = await syncSeasonFromOpenF1Browser(
         season.year,
@@ -69,12 +76,17 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       await onSeasonUpdated(updated);
       setStatusMsg({
         type: 'ok',
-        text: `Temporada ${updated.year} sincronizada: ${updated.calendar.length} GPs, ${updated.drivers.length} pilotos, ${Object.keys(updated.results).length} resultados.`,
+        text: t('admin_sync_ok', {
+          year: updated.year,
+          gps: updated.calendar.length,
+          drivers: updated.drivers.length,
+          results: Object.keys(updated.results).length,
+        }),
       });
     } catch (err: unknown) {
       setStatusMsg({
         type: 'err',
-        text: `Error OpenF1: ${(err as Error).message}`,
+        text: `OpenF1: ${(err as Error).message}`,
       });
     } finally {
       setSyncing(false);
@@ -100,7 +112,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       });
       setStatusMsg({
         type: 'ok',
-        text: `Override guardado para ${ovGp} (${ovSes}).`,
+        text: t('admin_override_saved', { gp: ovGp, session: translateSession(ovSes) }),
       });
     } catch (err: unknown) {
       setStatusMsg({ type: 'err', text: (err as Error).message });
@@ -117,10 +129,13 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       await onUploadTranslations(parsed);
       setStatusMsg({
         type: 'ok',
-        text: 'Traducciones privadas guardadas en Firestore (sin exponerlas en GitHub).',
+        text: t('admin_translations_ok'),
       });
     } catch (err: unknown) {
-      setStatusMsg({ type: 'err', text: `JSON inválido: ${(err as Error).message}` });
+      setStatusMsg({
+        type: 'err',
+        text: t('admin_invalid_json', { msg: (err as Error).message }),
+      });
     }
   };
 
@@ -133,7 +148,11 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       const res = await onImportCsv(text);
       setStatusMsg({
         type: 'ok',
-        text: `Importados ${res.rowsImported} pronósticos (${res.sessionsImported} sesiones) en "${league?.name}".`,
+        text: t('admin_import_ok', {
+          rows: res.rowsImported,
+          sessions: res.sessionsImported,
+          league: league?.name || '',
+        }),
       });
     } catch (err: unknown) {
       setStatusMsg({ type: 'err', text: (err as Error).message });
@@ -174,13 +193,11 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       <div className="f1-panel divide-y divide-white/[0.06] px-5">
         <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Temporada activa</div>
-            <div className="text-xs text-zinc-400">
-              Cambia de temporada para consultar archivos históricos o arrancar el nuevo año.
-            </div>
+            <div className="text-sm font-semibold text-white">{t('admin_active_season')}</div>
+            <div className="text-xs text-zinc-400">{t('admin_active_season_desc')}</div>
           </div>
-          <div className="f1-segmented self-start">
-            {[2023, 2024, 2025, 2026, 2027].map((yr) => (
+          <div className="f1-segmented self-start flex-wrap">
+            {yearsAsc.map((yr) => (
               <button
                 key={yr}
                 type="button"
@@ -197,11 +214,8 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
 
         <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Sincronizar con OpenF1</div>
-            <div className="text-xs text-zinc-400">
-              {syncLog ||
-                'Actualiza calendario, horarios de cierre, fotos de pilotos y resultados finalizados.'}
-            </div>
+            <div className="text-sm font-semibold text-white">{t('admin_sync_title')}</div>
+            <div className="text-xs text-zinc-400">{syncLog || t('admin_sync_desc')}</div>
           </div>
           <button
             type="button"
@@ -210,19 +224,17 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1.5 self-start cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'Sincronizando...' : `Sincronizar ${season.year}`}</span>
+            <span>{syncing ? t('admin_syncing') : t('admin_sync_btn', { year: season.year })}</span>
           </button>
         </div>
 
         <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Traducciones privadas</div>
-            <div className="text-xs text-zinc-400">
-              Sube tu `translations.json` a Firestore sin exponerlo en el repositorio.
-            </div>
+            <div className="text-sm font-semibold text-white">{t('admin_translations_title')}</div>
+            <div className="text-xs text-zinc-400">{t('admin_translations_desc')}</div>
           </div>
           <label className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer self-start">
-            Subir JSON
+            {t('admin_upload_json')}
             <input
               type="file"
               accept=".json,application/json"
@@ -234,13 +246,16 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
 
         <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Importar CSV de Google Sheets</div>
+            <div className="text-sm font-semibold text-white">{t('admin_import_csv_title')}</div>
             <div className="text-xs text-zinc-400">
-              Vuelca el histórico de 2026 en la liga activa ({league?.name || 'ninguna'}).
+              {t('admin_import_csv_desc', {
+                year: season.year,
+                league: league?.name || t('admin_none_league'),
+              })}
             </div>
           </div>
           <label className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer self-start">
-            Elegir CSV
+            {t('admin_choose_csv')}
             <input
               type="file"
               accept=".csv,text/csv"
@@ -253,10 +268,8 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
 
         <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Copia de seguridad</div>
-            <div className="text-xs text-zinc-400">
-              Exporta liga, resultados y pronósticos completos en JSON.
-            </div>
+            <div className="text-sm font-semibold text-white">{t('admin_backup_title')}</div>
+            <div className="text-xs text-zinc-400">{t('admin_backup_desc')}</div>
           </div>
           <button
             type="button"
@@ -264,7 +277,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 self-start cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Descargar JSON</span>
+            <span>{t('admin_download_json')}</span>
           </button>
         </div>
       </div>
@@ -273,13 +286,15 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       <form onSubmit={handleApplyOverride} className="f1-panel p-5 space-y-4">
         <div className="pb-3 border-b border-white/[0.07]">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            Overrides manuales (Mazepin, Vuelta Rápida y sanciones FIA)
+            {t('admin_overrides_title')}
           </h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1">Gran Premio</label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              {t('gp_label')}
+            </label>
             <select
               value={ovGp}
               onChange={(e) => {
@@ -297,7 +312,9 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1">Sesión</label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              {t('session_label')}
+            </label>
             <select
               value={ovSes}
               onChange={(e) => {
@@ -309,7 +326,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             >
               {SESSION_VALUES.map((s) => (
                 <option key={s} value={s} className="bg-[#121217]">
-                  {s}
+                  {translateSession(s)}
                 </option>
               ))}
             </select>
@@ -319,7 +336,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="md:col-span-3">
             <label className="block text-xs font-semibold text-zinc-400 mb-1">
-              Top-5 oficial (5 códigos separados por coma)
+              {t('admin_top5_label')}
             </label>
             <input
               type="text"
@@ -334,7 +351,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             <>
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-1">
-                  Premio Mazepin
+                  {t('mazepin_prize')}
                 </label>
                 <input
                   type="text"
@@ -347,7 +364,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-1">
-                  Vuelta rápida
+                  {t('fast_lap')}
                 </label>
                 <input
                   type="text"
@@ -362,12 +379,14 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
           )}
 
           <div className={ovSes === 'Carrera' ? '' : 'md:col-span-3'}>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1">Nota</label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              {t('admin_note_label')}
+            </label>
             <input
               type="text"
               value={ovNote}
               onChange={(e) => setOvNote(e.target.value)}
-              placeholder="Ej. Abandono vuelta 1 / Sanción +5s"
+              placeholder={t('admin_note_placeholder')}
               className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 text-sm text-white outline-none"
             />
           </div>
@@ -378,7 +397,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             type="submit"
             className="px-5 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs cursor-pointer"
           >
-            Guardar override
+            {t('admin_save_override')}
           </button>
         </div>
       </form>

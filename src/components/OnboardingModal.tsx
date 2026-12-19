@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { isValidPilotCode, PILOT_ACCENT_PRESETS } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import { PilotCodeBadge } from './DriverBadge';
 
 interface OnboardingModalProps {
@@ -10,6 +11,7 @@ interface OnboardingModalProps {
   initialCode?: string;
   initialColor?: string;
   isEdit?: boolean;
+  t: TranslateFn;
   onCancel?: () => void;
   onSave: (data: { pilotCode: string; accentColor: string; displayName: string }) => Promise<void>;
 }
@@ -21,6 +23,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   initialCode = '',
   initialColor = PILOT_ACCENT_PRESETS[0],
   isEdit = false,
+  t,
   onCancel,
   onSave,
 }) => {
@@ -48,7 +51,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!valid) {
-      setError('Introduce exactamente 3 letras mayúsculas (A-Z).');
+      setError(t('profile_code_invalid'));
       return;
     }
     setSaving(true);
@@ -60,7 +63,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         displayName: name.trim() || displayName,
       });
     } catch (err: unknown) {
-      setError((err as Error).message || 'No se pudo guardar el perfil.');
+      setError((err as Error).message || t('profile_save_error'));
     } finally {
       setSaving(false);
     }
@@ -72,7 +75,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-white">
-              {isEdit ? 'Editar perfil de piloto' : 'Configura tu código de piloto'}
+              {isEdit ? t('profile_edit_title') : t('profile_setup_title')}
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">{email}</p>
           </div>
@@ -90,7 +93,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           <div>
             <label className="block text-xs font-semibold text-zinc-300 mb-2">
-              Código cosmético (3 letras mayúsculas)
+              {t('profile_code_label')}
             </label>
             <div className="flex items-center gap-4">
               <input
@@ -106,7 +109,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 className="w-28 text-center font-mono-f1 text-2xl font-bold tracking-[0.22em] uppercase bg-[#0b0b0e] border border-white/15 focus:border-white/40 rounded-md py-2 text-white outline-none"
               />
               <div className="flex items-center gap-2 text-xs text-zinc-400">
-                <span>Vista previa:</span>
+                <span>{t('profile_preview')}</span>
                 <PilotCodeBadge
                   code={cleanCode.padEnd(3, '_')}
                   accentColor={color}
@@ -115,15 +118,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 />
               </div>
             </div>
-            <p className="text-xs text-zinc-500 mt-2">
-              Tu acceso sigue siendo Google; este código es solo cosmético y puedes cambiarlo cuando
-              quieras.
-            </p>
+            <p className="text-xs text-zinc-500 mt-2">{t('profile_code_help')}</p>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-              Nombre visible
+              {t('profile_name_label')}
             </label>
             <input
               type="text"
@@ -135,7 +135,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 mb-2">Color</label>
+            <label className="block text-xs font-semibold text-zinc-300 mb-2">
+              {t('profile_color_label')}
+            </label>
             <div className="flex flex-wrap gap-2">
               {PILOT_ACCENT_PRESETS.map((preset) => (
                 <button
@@ -165,7 +167,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             disabled={!valid || saving}
             className="w-full py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-40 text-white font-semibold text-sm transition-colors cursor-pointer"
           >
-            {saving ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Confirmar y salir a pista'}
+            {saving
+              ? t('profile_saving')
+              : isEdit
+                ? t('profile_save_changes')
+                : t('profile_confirm_go')}
           </button>
         </form>
       </div>

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
+import { getLocaleForLang, type TranslateFn } from '../domain/i18n';
 
 interface CountdownGantryProps {
   lockAtUtc?: string | null;
   label?: string;
   compact?: boolean;
+  t: TranslateFn;
+  lang: string;
 }
 
 function formatRemaining(ms: number) {
@@ -21,6 +24,8 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
   lockAtUtc,
   label,
   compact = false,
+  t,
+  lang,
 }) => {
   const [now, setNow] = useState(() => Date.now());
 
@@ -55,7 +60,7 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
         {rem.locked ? (
           <>
             <Lock className="w-3.5 h-3.5 text-zinc-500" />
-            <span className="text-zinc-500">CERRADA</span>
+            <span className="text-zinc-500">{t('countdown_closed_short')}</span>
           </>
         ) : (
           <>
@@ -67,7 +72,7 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
     );
   }
 
-  const localTimeStr = new Date(targetMs).toLocaleString(undefined, {
+  const localTimeStr = new Date(targetMs).toLocaleString(getLocaleForLang(lang), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -78,7 +83,6 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
   return (
     <div className="pt-3.5 mt-3.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-center gap-3 flex-wrap">
-        {/* 5-Light F1 Gantry — clean inline indicator */}
         <div className="flex items-center gap-1">
           {[1, 2, 3, 4, 5].map((n) => {
             const on = !rem.locked && n <= litLights;
@@ -93,7 +97,7 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
           })}
         </div>
         <span className="text-xs text-zinc-400">
-          {label || 'Cierre automático'} ·{' '}
+          {label || t('countdown_auto_lock')} ·{' '}
           <span className="text-zinc-200 font-medium">{localTimeStr}</span>
         </span>
       </div>
@@ -101,11 +105,11 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
       {rem.locked ? (
         <span className="inline-flex items-center gap-1.5 text-xs font-mono-f1 font-semibold text-zinc-400">
           <Lock className="w-3.5 h-3.5 text-[#e10600]" />
-          <span>PORRAS CERRADAS</span>
+          <span>{t('countdown_bets_closed')}</span>
         </span>
       ) : (
         <div className="font-mono-f1 text-sm font-bold tracking-wider text-white">
-          <span className="text-zinc-500 text-xs font-normal mr-2">CIERRE EN</span>
+          <span className="text-zinc-500 text-xs font-normal mr-2">{t('countdown_closes_in')}</span>
           <span>{timerText}</span>
         </div>
       )}

@@ -16,10 +16,13 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 const OPENF1_BASE = 'https://api.openf1.org/v1';
-const YEARS = (process.env.F1_YEARS || process.env.F1_YEAR || '2026')
-  .split(',')
-  .map((s) => Number(s.trim()))
-  .filter((n) => !Number.isNaN(n) && n >= 2023);
+const CURRENT_UTC_YEAR = new Date().getUTCFullYear();
+const RAW_YEARS = (process.env.F1_YEARS || process.env.F1_YEAR || '').trim();
+const YEARS = RAW_YEARS
+  ? RAW_YEARS.split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => !Number.isNaN(n) && n >= 2023)
+  : [CURRENT_UTC_YEAR, CURRENT_UTC_YEAR + 1];
 
 const SUPER_ADMIN_EMAILS = (process.env.SUPER_ADMIN_EMAILS || '')
   .split(',')
@@ -311,16 +314,23 @@ async function syncYear(db, year, token) {
     }
   }
 
-  // For future 2027 (before OpenF1 publishes /drivers), seed official 2027 lineup reusing 2026 headshots
-  if (year === 2027 && driverMap.size === 0) {
-    const s2026Snap = await db.doc('seasons/2026').get();
-    const s2026Drivers = s2026Snap.exists ? s2026Snap.data().drivers || [] : [];
-    const headshotByAcr = new Map(s2026Drivers.map((d) => [d.acronym, d.headshotUrl || null]));
-    for (const d of PROVISIONAL_DRIVERS_2027) {
-      driverMap.set(d.acronym, {
-        ...d,
-        headshotUrl: headshotByAcr.get(d.acronym) || null,
-      });
+  // For future seasons (e.g. 2027, 2028+) before OpenF1 publishes /drivers,
+  // inherit the latest known lineup from the previous season (or 2027 provisional lineup)
+  if (year >= 2027 && driverMap.size === 0) {
+    const prevSnap = await db.doc(`seasons/${year - 1}`).get();
+    const prevDrivers = prevSnap.exists ? prevSnap.data().drivers || [] : [];
+    if (year === 2027) {
+      const headshotByAcr = new Map(prevDrivers.map((d) => [d.acronym, d.headshotUrl || null]));
+      for (const d of PROVISIONAL_DRIVERS_2027) {
+        driverMap.set(d.acronym, {
+          ...d,
+          headshotUrl: headshotByAcr.get(d.acronym) || null,
+        });
+      }
+    } else {
+      for (const d of prevDrivers) {
+        if (d?.acronym) driverMap.set(d.acronym, d);
+      }
     }
   }
 
@@ -383,6 +393,215 @@ async function syncYear(db, year, token) {
   console.log(
     `OK ${year}: ${calendar.length} GPs, ${sessions.length} sesiones, ${driverMap.size} pilotos, ${Object.keys(results).length} resultados (${syncedCount} nuevos).`
   );
+
+  if (Object.keys(results).length > 0) {
+    await refreshGlobalStandingsForYear(db, year, results);
+  }
+}
+
+function scoreEntryForGlobal(bet, result, year) {
+  let exact = 0;
+  let partial = 0;
+  if (bet.sesion === 'Carrera') {
+    exact = 6;
+    partial = year === 2023 ? 3 : 2;
+  } else if (bet.sesion === 'Clasificación' || bet.sesion === 'Esprint') {
+    exact = 3;
+    partial = 1;
+  } else if (bet.sesion === 'Clasificación del esprint') {
+    exact = 1;
+    partial = 0;
+  }
+
+  const realTop5 = (result.posiciones || []).slice(0, 5);
+  const realSet = new Set(realTop5.filter(Boolean));
+  const picks = [bet.p1, bet.p2, bet.p3, bet.p4, bet.p5];
+  const posPts = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 5; i++) {
+    const p = (picks[i] || '').trim();
+    if (!p) continue;
+    if (realTop5[i] && p === realTop5[i]) posPts[i] = exact;
+    else if (realSet.has(p)) posPts[i] = partial;
+  }
+  let vr = 0;
+  let maz = 0;
+  if (bet.sesion === 'Carrera') {
+    if (year !== 2023 && bet.vueltaRapida && result.vueltaRapida && bet.vueltaRapida === result.vueltaRapida) {
+      vr = 1;
+    }
+    if (bet.mazepin && result.mazepin && bet.mazepin === result.mazepin) {
+      maz = 3;
+    }
+  }
+  const adj = typeof bet.adjustment === 'number' ? bet.adjustment : 0;
+  return {
+    ptsP1: posPts[0],
+    ptsP2: posPts[1],
+    ptsP3: posPts[2],
+    ptsP4: posPts[3],
+    ptsP5: posPts[4],
+    ptsVr: vr,
+    ptsMaz: maz,
+    ptsTotal: posPts[0] + posPts[1] + posPts[2] + posPts[3] + posPts[4] + vr + maz + adj,
+  };
+}
+
+async function refreshGlobalStandingsForYear(db, year, results) {
+  const leaguesSnap = await db.collection('leagues').get();
+  let updatedLeagues = 0;
+
+  for (const lDoc of leaguesSnap.docs) {
+    const league = lDoc.data();
+    const leagueId = lDoc.id;
+    const aliases = league.legacyAliases || {};
+    const members = league.members || {};
+
+    const betsSnap = await db
+      .collection(`leagues/${leagueId}/session_bets`)
+      .where('year', '==', year)
+      .get();
+
+    const byUser = new Map();
+    const byEvent = new Map();
+
+    const ensureUser = (uid, fallbackCode) => {
+      let u = byUser.get(uid);
+      if (!u) {
+        const m = members[uid];
+        u = {
+          uid,
+          pilotCode: String(m?.pilotCode || fallbackCode || '???').toUpperCase(),
+          displayName: m?.displayName || fallbackCode || 'Piloto',
+          accentColor: m?.accentColor || '#E10600',
+          photoURL: m?.photoURL || null,
+          total: 0,
+          tbPlenos: 0,
+          tbWinsRace: 0,
+          tbWinsQuali: 0,
+          tbWinsSprint: 0,
+          tbWinsSq: 0,
+          tbMaz: 0,
+          tbVr: 0,
+        };
+        byUser.set(uid, u);
+      }
+      return u;
+    };
+
+    for (const bDoc of betsSnap.docs) {
+      const data = bDoc.data();
+      const entries = data.entries || {};
+      for (const [k, rawEntry] of Object.entries(entries)) {
+        const uid = aliases[rawEntry.uid] || aliases[k] || rawEntry.uid;
+        const resKey = `${String(rawEntry.gp || data.gp).trim()}|${String(rawEntry.sesion || data.sesion).trim()}`;
+        const res = results[resKey];
+        if (!res || !Array.isArray(res.posiciones) || res.posiciones.length === 0) continue;
+
+        const pts = scoreEntryForGlobal(rawEntry, res, year);
+        const u = ensureUser(uid, rawEntry.pilotCode);
+        u.total += pts.ptsTotal;
+        if (
+          rawEntry.sesion === 'Carrera' &&
+          pts.ptsP1 === 6 &&
+          pts.ptsP2 === 6 &&
+          pts.ptsP3 === 6 &&
+          pts.ptsP4 === 6 &&
+          pts.ptsP5 === 6
+        ) {
+          u.tbPlenos += 1;
+        }
+        if (pts.ptsMaz > 0) u.tbMaz += 1;
+        if (pts.ptsVr > 0) u.tbVr += 1;
+
+        const evKey = `${rawEntry.gp}||${rawEntry.sesion}`;
+        const list = byEvent.get(evKey) || [];
+        list.push({ uid, pilotCode: u.pilotCode, sesion: rawEntry.sesion, ptsTotal: pts.ptsTotal });
+        byEvent.set(evKey, list);
+      }
+    }
+
+    if (byUser.size === 0) continue;
+
+    for (const rows of byEvent.values()) {
+      const maxPts = Math.max(...rows.map((r) => r.ptsTotal));
+      if (maxPts <= 0) continue;
+      for (const r of rows) {
+        if (r.ptsTotal === maxPts) {
+          const u = byUser.get(r.uid);
+          if (!u) continue;
+          if (r.sesion === 'Carrera') u.tbWinsRace += 1;
+          else if (r.sesion === 'Clasificación') u.tbWinsQuali += 1;
+          else if (r.sesion === 'Esprint') u.tbWinsSprint += 1;
+          else if (r.sesion === 'Clasificación del esprint') u.tbWinsSq += 1;
+        }
+      }
+    }
+
+    const sorted = Array.from(byUser.values()).sort((a, b) => {
+      if (b.total !== a.total) return b.total - a.total;
+      if (b.tbPlenos !== a.tbPlenos) return b.tbPlenos - a.tbPlenos;
+      if (b.tbWinsRace !== a.tbWinsRace) return b.tbWinsRace - a.tbWinsRace;
+      if (b.tbWinsQuali !== a.tbWinsQuali) return b.tbWinsQuali - a.tbWinsQuali;
+      if (b.tbWinsSprint !== a.tbWinsSprint) return b.tbWinsSprint - a.tbWinsSprint;
+      if (b.tbWinsSq !== a.tbWinsSq) return b.tbWinsSq - a.tbWinsSq;
+      if (b.tbMaz !== a.tbMaz) return b.tbMaz - a.tbMaz;
+      if (b.tbVr !== a.tbVr) return b.tbVr - a.tbVr;
+      return a.pilotCode.localeCompare(b.pilotCode);
+    });
+
+    const leaderTotal = sorted[0]?.total ?? 0;
+    const rows = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const cur = sorted[i];
+      let rank = i + 1;
+      if (i > 0) {
+        const prev = sorted[i - 1];
+        const exactTie =
+          cur.total === prev.total &&
+          cur.tbPlenos === prev.tbPlenos &&
+          cur.tbWinsRace === prev.tbWinsRace &&
+          cur.tbWinsQuali === prev.tbWinsQuali &&
+          cur.tbWinsSprint === prev.tbWinsSprint &&
+          cur.tbWinsSq === prev.tbWinsSq &&
+          cur.tbMaz === prev.tbMaz &&
+          cur.tbVr === prev.tbVr;
+        if (exactTie) rank = rows[i - 1].rank;
+      }
+      const prevTotal = i > 0 ? sorted[i - 1].total : cur.total;
+      rows.push({
+        rank,
+        uid: cur.uid,
+        pilotCode: cur.pilotCode,
+        displayName: cur.displayName,
+        accentColor: cur.accentColor,
+        photoURL: cur.photoURL,
+        total: cur.total,
+        gapToLeader: leaderTotal - cur.total,
+        gapToAhead: prevTotal - cur.total,
+        tbPlenos: cur.tbPlenos,
+        tbWinsRace: cur.tbWinsRace,
+        tbWinsQuali: cur.tbWinsQuali,
+        tbWinsSprint: cur.tbWinsSprint,
+        tbWinsSq: cur.tbWinsSq,
+        tbMaz: cur.tbMaz,
+        tbVr: cur.tbVr,
+      });
+    }
+
+    const docId = `${year}__${leagueId}`;
+    await db.doc(`global_standings/${docId}`).set({
+      docId,
+      year,
+      leagueId,
+      leagueName: String(league.name || 'Liga F1').slice(0, 60),
+      visibility: league.visibility === 'public' ? 'public' : 'private',
+      rows: rows.slice(0, 100),
+      updatedAt: new Date().toISOString(),
+    });
+    updatedLeagues++;
+  }
+
+  console.log(`Global standings ${year}: ${updatedLeagues} liga(s) publicadas.`);
 }
 
 async function main() {

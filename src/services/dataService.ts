@@ -30,12 +30,15 @@ import {
   SESSION_SLUGS,
   slugify,
 } from '../domain/constants';
-import { evaluateSimilarity, hasDuplicateTop5 } from '../domain/scoring';
+import { computeRanking, evaluateSimilarity, hasDuplicateTop5, scoreAllPredictions } from '../domain/scoring';
+import { DEFAULT_TRANSLATIONS, translateKey, type TranslateFn } from '../domain/i18n';
 import type {
+  GlobalLeagueStandingDoc,
   League,
   LeagueMember,
   LeagueVisibility,
   PredictionEntry,
+  RankingRow,
   ResultOverride,
   SeasonData,
   SessionBetsDoc,
@@ -329,26 +332,30 @@ export function subscribeSeason(
         const fallback = buildDemoSeason(year);
         if (snap.exists()) {
           const d = snap.data() as Partial<SeasonData>;
+          const hasCalendar = Array.isArray(d.calendar) && d.calendar.length > 0;
+          const hasSessions = Array.isArray(d.sessions) && d.sessions.length > 0;
           callback({
             year: typeof d.year === 'number' ? d.year : year,
-            calendar: Array.isArray(d.calendar) && d.calendar.length > 0 ? d.calendar : fallback.calendar,
-            sessions: Array.isArray(d.sessions) && d.sessions.length > 0 ? d.sessions : fallback.sessions,
+            calendar: hasCalendar ? d.calendar! : fallback.calendar,
+            sessions: hasSessions ? d.sessions! : fallback.sessions,
             drivers: Array.isArray(d.drivers) && d.drivers.length > 0 ? d.drivers : fallback.drivers,
             results: d.results && typeof d.results === 'object' ? d.results : {},
             overrides: d.overrides && typeof d.overrides === 'object' ? d.overrides : {},
             updatedAt: d.updatedAt,
+            isFallback: !hasSessions,
           });
         } else {
-          // No season doc synced yet -> provide clean empty-results calendar + drivers
+          // No season doc synced yet -> provide clean empty-results calendar + drivers and flag for OpenF1 auto-load
           callback({
             ...fallback,
             results: {},
+            isFallback: true,
           });
         }
       },
       () => {
         const fallback = buildDemoSeason(year);
-        callback({ ...fallback, results: {} });
+        callback({ ...fallback, results: {}, isFallback: true });
       }
     );
   }
@@ -394,18 +401,19 @@ export async function loadSeason(year: number): Promise<SeasonData> {
 }
 
 export async function saveSeasonData(season: SeasonData): Promise<void> {
+  const { isFallback: _ignore, ...cleanSeason } = season;
   if (isFirebaseConfigured && db) {
     const sessionLocks: Record<string, Timestamp> = {};
-    for (const s of season.sessions) {
+    for (const s of cleanSeason.sessions) {
       const ms = Date.parse(s.lockAtUtc || s.dateStartUtc);
       if (!Number.isNaN(ms)) {
         sessionLocks[s.id] = Timestamp.fromMillis(ms);
       }
     }
     await setDoc(
-      doc(db, 'seasons', String(season.year)),
+      doc(db, 'seasons', String(cleanSeason.year)),
       {
-        ...season,
+        ...cleanSeason,
         sessionLocks,
         updatedAt: new Date().toISOString(),
       },
@@ -414,7 +422,7 @@ export async function saveSeasonData(season: SeasonData): Promise<void> {
     return;
   }
   const st = loadDemoState();
-  st.seasons[season.year] = { ...season, updatedAt: new Date().toISOString() };
+  st.seasons[cleanSeason.year] = { ...cleanSeason, isFallback: false, updatedAt: new Date().toISOString() };
   saveDemoState(st);
   notifyDemo();
 }
@@ -605,7 +613,11 @@ function findClaimableLegacyMember(
   return list.find((m) => m.pilotCode.trim().toUpperCase() === codeUpper) ?? null;
 }
 
-export async function joinLeague(leagueId: string, user: UserProfile): Promise<League> {
+export async function joinLeague(
+  leagueId: string,
+  user: UserProfile,
+  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v)
+): Promise<League> {
   const now = new Date().toISOString();
   const newMember: LeagueMember = {
     uid: user.uid,
@@ -621,7 +633,7 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
     const ref = doc(db, 'leagues', leagueId);
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists()) throw new Error('Liga no encontrada.');
+      if (!snap.exists()) throw new Error(t('err_league_not_found'));
       const cur = sanitizeLeague(snap.data() as Partial<League>, snap.id);
       if (cur.memberIds.includes(user.uid)) return cur;
 
@@ -653,7 +665,7 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
       }
 
       if (cur.maxPlayers !== null && cur.memberCount >= cur.maxPlayers) {
-        throw new Error(`Esta liga está completa (${cur.memberCount}/${cur.maxPlayers} pilotos).`);
+        throw new Error(t('err_league_full', { count: cur.memberCount, max: cur.maxPlayers }));
       }
       const nextMemberIds = [...cur.memberIds, user.uid];
       const nextMembers = { ...cur.members, [user.uid]: newMember };
@@ -676,7 +688,7 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
 
   const st = loadDemoState();
   const league = st.leagues.find((l) => l.id === leagueId);
-  if (!league) throw new Error('Liga no encontrada.');
+  if (!league) throw new Error(t('err_league_not_found'));
   if (!league.memberIds.includes(user.uid)) {
     const claimable = findClaimableLegacyMember(league.members, user);
     if (claimable) {
@@ -690,7 +702,7 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
       return { ...league };
     }
     if (league.maxPlayers !== null && league.memberCount >= league.maxPlayers) {
-      throw new Error(`Esta liga está completa (${league.memberCount}/${league.maxPlayers} pilotos).`);
+      throw new Error(t('err_league_full', { count: league.memberCount, max: league.maxPlayers }));
     }
     league.memberIds.push(user.uid);
     league.members[user.uid] = newMember;
@@ -803,6 +815,32 @@ export async function removeLeagueMember(leagueId: string, targetUid: string): P
 
 export async function deleteLeague(leagueId: string): Promise<void> {
   if (isFirebaseConfigured && db) {
+    // 1. Delete associated global_standings docs FIRST while isLeagueAdmin(leagueId) still resolves
+    try {
+      const gsQ = query(collection(db, 'global_standings'), where('leagueId', '==', leagueId));
+      const gsSnaps = await getDocs(gsQ);
+      for (const gsDoc of gsSnaps.docs) {
+        await deleteDoc(gsDoc.ref);
+      }
+    } catch (err) {
+      console.warn('deleteLeague global_standings cleanup warning:', err);
+    }
+
+    // 2. Delete all session_bets subcollection docs in batches
+    try {
+      const betsSnaps = await getDocs(collection(db, 'leagues', leagueId, 'session_bets'));
+      for (let i = 0; i < betsSnaps.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const bDoc of betsSnaps.docs.slice(i, i + 400)) {
+          batch.delete(bDoc.ref);
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('deleteLeague session_bets cleanup warning:', err);
+    }
+
+    // 3. Delete league document last
     await deleteDoc(doc(db, 'leagues', leagueId));
     return;
   }
@@ -811,6 +849,137 @@ export async function deleteLeague(leagueId: string): Promise<void> {
   delete st.betsByLeague[leagueId];
   saveDemoState(st);
   notifyDemo();
+}
+
+// --- GLOBAL STANDINGS (1 lightweight doc per league/year, safe for private leagues & Spark tier) ---
+function sanitizeRankingRowForFirestore(r: RankingRow): RankingRow {
+  return {
+    rank: r.rank,
+    uid: r.uid,
+    pilotCode: r.pilotCode,
+    displayName: r.displayName || r.pilotCode,
+    accentColor: r.accentColor || PILOT_ACCENT_PRESETS[0],
+    photoURL: r.photoURL ?? null,
+    total: r.total,
+    gapToLeader: r.gapToLeader,
+    gapToAhead: r.gapToAhead,
+    tbPlenos: r.tbPlenos,
+    tbWinsRace: r.tbWinsRace,
+    tbWinsQuali: r.tbWinsQuali,
+    tbWinsSprint: r.tbWinsSprint,
+    tbWinsSq: r.tbWinsSq,
+    tbMaz: r.tbMaz,
+    tbVr: r.tbVr,
+  };
+}
+
+const lastPublishedSignature = new Map<string, string>();
+
+export async function publishLeagueGlobalStandings(
+  league: League,
+  year: number,
+  rows: RankingRow[]
+): Promise<void> {
+  if (!league?.id || rows.length === 0) return;
+  const docId = `${year}__${league.id}`;
+  const cleanRows = rows.slice(0, 100).map(sanitizeRankingRowForFirestore);
+  const sig = JSON.stringify({
+    n: league.name,
+    v: league.visibility,
+    r: cleanRows.map((x) => [
+      x.uid,
+      x.pilotCode,
+      x.total,
+      x.tbPlenos,
+      x.tbWinsRace,
+      x.tbWinsQuali,
+      x.tbWinsSprint,
+      x.tbWinsSq,
+      x.tbMaz,
+      x.tbVr,
+    ]),
+  });
+
+  if (lastPublishedSignature.get(docId) === sig) return;
+  lastPublishedSignature.set(docId, sig);
+
+  if (isFirebaseConfigured && db) {
+    const payload: GlobalLeagueStandingDoc = {
+      docId,
+      year,
+      leagueId: league.id,
+      leagueName: league.name.slice(0, 60),
+      visibility: league.visibility,
+      rows: cleanRows,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      await setDoc(doc(db, 'global_standings', docId), payload);
+    } catch (err) {
+      // Allow retry if transient failure
+      lastPublishedSignature.delete(docId);
+      console.warn('publishLeagueGlobalStandings error:', err);
+    }
+  }
+}
+
+export function subscribeGlobalStandings(
+  year: number,
+  callback: (docs: GlobalLeagueStandingDoc[]) => void
+): () => void {
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'global_standings'), where('year', '==', year));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as GlobalLeagueStandingDoc);
+        callback(list);
+      },
+      (err) => {
+        console.warn('subscribeGlobalStandings error:', err);
+        callback([]);
+      }
+    );
+  }
+
+  // Demo mode: compute live standings across ALL leagues in DemoState
+  const emit = () => {
+    const st = loadDemoState();
+    const season = st.seasons[year] ?? buildDemoSeason(year);
+    const docs: GlobalLeagueStandingDoc[] = [];
+    for (const league of st.leagues) {
+      const yrDocs = (st.betsByLeague[league.id] ?? []).filter((d) => d.year === year);
+      const aliases = league.legacyAliases ?? {};
+      const bets = yrDocs.flatMap((d) =>
+        Object.entries(d.entries ?? {}).map(([k, entry]) => {
+          const mappedUid = aliases[entry.uid] ?? aliases[k] ?? entry.uid;
+          const member = league.members?.[mappedUid];
+          return mappedUid !== entry.uid
+            ? { ...entry, uid: mappedUid, pilotCode: member?.pilotCode ?? entry.pilotCode }
+            : entry;
+        })
+      );
+      const scored = scoreAllPredictions(bets, season.results, year);
+      const rows = computeRanking(scored, league.members, season.calendar);
+      if (rows.length > 0) {
+        docs.push({
+          docId: `${year}__${league.id}`,
+          year,
+          leagueId: league.id,
+          leagueName: league.name,
+          visibility: league.visibility,
+          rows,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    callback(docs);
+  };
+  emit();
+  demoListeners.add(emit);
+  return () => {
+    demoListeners.delete(emit);
+  };
 }
 
 export async function loadAllLeagueBets(leagueId: string): Promise<SessionBetsDoc[]> {
@@ -873,17 +1042,19 @@ export async function submitPrediction(params: {
   picks: [string, string, string, string, string];
   vueltaRapida?: string | null;
   mazepin?: string | null;
+  t?: TranslateFn;
 }): Promise<{ updated: boolean }> {
   const { league, user, year, gp, sesion, lockAtUtc, picks, vueltaRapida, mazepin } = params;
+  const t: TranslateFn = params.t ?? ((k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v));
 
   if (Date.now() >= Date.parse(lockAtUtc)) {
-    throw new Error('Semáforo apagado: esta sesión ya comenzó y las porras están cerradas.');
+    throw new Error(t('err_session_locked_submit'));
   }
   if (picks.some((p) => !p.trim())) {
-    throw new Error('Completa los 5 pilotos del Top-5 antes de enviar.');
+    throw new Error(t('err_complete_top5'));
   }
   if (hasDuplicateTop5(picks)) {
-    throw new Error('Error: No puedes repetir pilotos en el Top-5.');
+    throw new Error(t('err_duplicate_top5'));
   }
 
   const sessionId = makeSessionDocId(year, gp, sesion);
@@ -913,9 +1084,9 @@ export async function submitPrediction(params: {
       if (league.similarityRuleEnabled && otherEntries.length > 0) {
         const sim = evaluateSimilarity(entry, otherEntries, league.members);
         if (sim.blocked && sim.worst) {
-          const targetLabel = league.parcFerme ? 'otro piloto' : sim.worst.againstCode;
+          const targetLabel = league.parcFerme ? t('other_pilot') : sim.worst.againstCode;
           throw new Error(
-            `PORRA BLOQUEADA: Tu porra tiene ${sim.worst.matches} coincidencias con la de ${targetLabel} (máximo permitido: ${sim.worst.maxAllowed}). El reglamento prohíbe un 75 % o más de similitud.`
+            `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${t('err_similarity_suffix')}`
           );
         }
       }
@@ -951,9 +1122,9 @@ export async function submitPrediction(params: {
   if (league.similarityRuleEnabled && otherEntries.length > 0) {
     const sim = evaluateSimilarity(entry, otherEntries, league.members);
     if (sim.blocked && sim.worst) {
-      const targetLabel = league.parcFerme ? 'otro piloto' : sim.worst.againstCode;
+      const targetLabel = league.parcFerme ? t('other_pilot') : sim.worst.againstCode;
       throw new Error(
-        `PORRA BLOQUEADA: Tu porra tiene ${sim.worst.matches} coincidencias con la de ${targetLabel} (máximo permitido: ${sim.worst.maxAllowed}). El reglamento prohíbe un 75 % o más de similitud.`
+        `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${t('err_similarity_suffix')}`
       );
     }
   }
@@ -1008,10 +1179,11 @@ function parseCsvLine(line: string): string[] {
 export async function importGoogleSheetCsv(
   league: League,
   year: number,
-  csvText: string
+  csvText: string,
+  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v)
 ): Promise<{ sessionsImported: number; rowsImported: number }> {
   const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length < 2) throw new Error('El archivo CSV está vacío.');
+  if (lines.length < 2) throw new Error(t('err_csv_empty'));
 
   const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
   const idx = (name: string) => header.indexOf(name);

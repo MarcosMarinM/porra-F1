@@ -2,6 +2,8 @@ import { SESSION_VALUES, makeResultKey } from './constants';
 import type {
   AwardCardData,
   AwardPodiumEntry,
+  GlobalLeagueStandingDoc,
+  GlobalRankingRow,
   HeadToHeadStats,
   LeagueMember,
   PredictionEntry,
@@ -374,6 +376,130 @@ function computeRankingCore(
   }
 
   return rows;
+}
+
+/**
+ * Compares two RankingRow-like records using the official 7-level championship tie-breaker.
+ * Negative return means `a` is better than `b`.
+ */
+export function compareRankingRows(
+  a: Pick<
+    RankingRow,
+    | 'total'
+    | 'tbPlenos'
+    | 'tbWinsRace'
+    | 'tbWinsQuali'
+    | 'tbWinsSprint'
+    | 'tbWinsSq'
+    | 'tbMaz'
+    | 'tbVr'
+    | 'pilotCode'
+  >,
+  b: Pick<
+    RankingRow,
+    | 'total'
+    | 'tbPlenos'
+    | 'tbWinsRace'
+    | 'tbWinsQuali'
+    | 'tbWinsSprint'
+    | 'tbWinsSq'
+    | 'tbMaz'
+    | 'tbVr'
+    | 'pilotCode'
+  >
+): number {
+  if (b.total !== a.total) return b.total - a.total;
+  if (b.tbPlenos !== a.tbPlenos) return b.tbPlenos - a.tbPlenos;
+  if (b.tbWinsRace !== a.tbWinsRace) return b.tbWinsRace - a.tbWinsRace;
+  if (b.tbWinsQuali !== a.tbWinsQuali) return b.tbWinsQuali - a.tbWinsQuali;
+  if (b.tbWinsSprint !== a.tbWinsSprint) return b.tbWinsSprint - a.tbWinsSprint;
+  if (b.tbWinsSq !== a.tbWinsSq) return b.tbWinsSq - a.tbWinsSq;
+  if (b.tbMaz !== a.tbMaz) return b.tbMaz - a.tbMaz;
+  if (b.tbVr !== a.tbVr) return b.tbVr - a.tbVr;
+  return a.pilotCode.localeCompare(b.pilotCode);
+}
+
+/**
+ * Unified Global Leaderboard across ALL leagues for a season.
+ * If the same user (`uid`) competes in multiple leagues, ALWAYS keeps their single BEST result
+ * (determined by total points and the 7 official tie-breakers), and ranks all unique players
+ * globally with ex-aequo support.
+ */
+export function computeGlobalRanking(
+  leagueStandings: GlobalLeagueStandingDoc[]
+): GlobalRankingRow[] {
+  const bestByUid = new Map<
+    string,
+    {
+      row: RankingRow;
+      bestLeagueId: string;
+      bestLeagueName: string;
+      bestLeagueVisibility: GlobalLeagueStandingDoc['visibility'];
+      leagueIds: Set<string>;
+    }
+  >();
+
+  for (const doc of leagueStandings) {
+    for (const row of doc.rows ?? []) {
+      if (!row || !row.uid) continue;
+      const existing = bestByUid.get(row.uid);
+      if (!existing) {
+        bestByUid.set(row.uid, {
+          row,
+          bestLeagueId: doc.leagueId,
+          bestLeagueName: doc.leagueName,
+          bestLeagueVisibility: doc.visibility,
+          leagueIds: new Set([doc.leagueId]),
+        });
+      } else {
+        existing.leagueIds.add(doc.leagueId);
+        if (compareRankingRows(row, existing.row) < 0) {
+          existing.row = row;
+          existing.bestLeagueId = doc.leagueId;
+          existing.bestLeagueName = doc.leagueName;
+          existing.bestLeagueVisibility = doc.visibility;
+        }
+      }
+    }
+  }
+
+  const sorted = Array.from(bestByUid.values()).sort((a, b) => compareRankingRows(a.row, b.row));
+  const leaderTotal = sorted[0]?.row.total ?? 0;
+  const result: GlobalRankingRow[] = [];
+
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
+    const cur = item.row;
+    let rank = i + 1;
+    if (i > 0) {
+      const prev = sorted[i - 1].row;
+      const exactTie =
+        cur.total === prev.total &&
+        cur.tbPlenos === prev.tbPlenos &&
+        cur.tbWinsRace === prev.tbWinsRace &&
+        cur.tbWinsQuali === prev.tbWinsQuali &&
+        cur.tbWinsSprint === prev.tbWinsSprint &&
+        cur.tbWinsSq === prev.tbWinsSq &&
+        cur.tbMaz === prev.tbMaz &&
+        cur.tbVr === prev.tbVr;
+      if (exactTie) {
+        rank = result[i - 1].rank;
+      }
+    }
+    const prevTotal = i > 0 ? sorted[i - 1].row.total : cur.total;
+    result.push({
+      ...cur,
+      rank,
+      gapToLeader: leaderTotal - cur.total,
+      gapToAhead: prevTotal - cur.total,
+      bestLeagueId: item.bestLeagueId,
+      bestLeagueName: item.bestLeagueName,
+      bestLeagueVisibility: item.bestLeagueVisibility,
+      leaguesCount: item.leagueIds.size,
+    });
+  }
+
+  return result;
 }
 
 export interface EvolutionPoint {

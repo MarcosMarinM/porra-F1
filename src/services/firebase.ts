@@ -31,7 +31,7 @@ export const SUPER_ADMIN_EMAILS: string[] = String(
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
-export const DEFAULT_YEAR = Number(import.meta.env.VITE_DEFAULT_YEAR || 2026) || 2026;
+export const DEFAULT_YEAR = new Date().getFullYear();
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;

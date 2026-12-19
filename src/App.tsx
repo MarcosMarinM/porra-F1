@@ -9,6 +9,7 @@ import {
   EyeOff,
   Flag,
   Flame,
+  Globe,
   LogIn,
   LogOut,
   Shield,
@@ -19,10 +20,17 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { AVAILABLE_YEARS, makeResultKey } from './domain/constants';
-import { DEFAULT_TRANSLATIONS, mergeTranslations, translateKey, translateSession } from './domain/i18n';
+import { getAvailableYears, makeResultKey } from './domain/constants';
+import {
+  DEFAULT_TRANSLATIONS,
+  mergeTranslations,
+  translateKey,
+  translateSession,
+  type TranslateFn,
+} from './domain/i18n';
 import { computeRanking, scoreAllPredictions } from './domain/scoring';
 import type {
+  GlobalLeagueStandingDoc,
   League,
   LeagueVisibility,
   ResultOverride,
@@ -42,6 +50,7 @@ import {
   linkLegacySeatAdmin,
   listLeaguesForUser,
   loadCustomTranslations,
+  publishLeagueGlobalStandings,
   removeLeagueMember,
   saveCustomTranslations,
   saveResultOverride,
@@ -51,13 +60,17 @@ import {
   signOutUser,
   submitPrediction,
   subscribeAuth,
+  subscribeGlobalStandings,
   subscribeLeagueBets,
   subscribeSeason,
   updateLeagueSettings,
   type AuthSession,
 } from './services/dataService';
 import { DEFAULT_YEAR, isFirebaseConfigured } from './services/firebase';
-import { fetchSingleSessionResultFromOpenF1 } from './services/openf1';
+import {
+  fetchSeasonScheduleFromOpenF1,
+  fetchSingleSessionResultFromOpenF1,
+} from './services/openf1';
 import { AdminRaceControl } from './components/AdminRaceControl';
 import {
   AwardsView,
@@ -68,6 +81,7 @@ import {
   RulesView,
 } from './components/AnalyticsViews';
 import { PilotCodeBadge } from './components/DriverBadge';
+import { GlobalStandingsView } from './components/GlobalStandingsView';
 import { LeaguesPanel } from './components/LeaguesPanel';
 import { OnboardingModal } from './components/OnboardingModal';
 import { PalmaresView } from './components/PalmaresView';
@@ -77,6 +91,7 @@ import { StandingsView } from './components/StandingsView';
 type TabId =
   | 'submit'
   | 'standings'
+  | 'global'
   | 'evolution'
   | 'h2h'
   | 'awards'
@@ -102,7 +117,9 @@ export default function App() {
 
   const [year, setYear] = useState<number>(DEFAULT_YEAR);
   const [season, setSeason] = useState<SeasonData | null>(null);
+  const [autoLoadedSeason, setAutoLoadedSeason] = useState<SeasonData | null>(null);
   const [liveResultsPatch, setLiveResultsPatch] = useState<SeasonData['results']>({});
+  const [globalStandingsDocs, setGlobalStandingsDocs] = useState<GlobalLeagueStandingDoc[]>([]);
   const [myLeagues, setMyLeagues] = useState<League[]>([]);
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
   const [activeLeagueId, setActiveLeagueId] = useState<string | null>(
@@ -129,7 +146,12 @@ export default function App() {
   });
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
-  const t = useCallback((key: string) => translateKey(translations, key, lang), [translations, lang]);
+  const availableYears = useMemo(() => getAvailableYears([year]), [year]);
+
+  const t = useCallback<TranslateFn>(
+    (key, vars) => translateKey(translations, key, lang, vars),
+    [translations, lang]
+  );
   const trSession = useCallback(
     (s: SessionType) => translateSession(translations, s, lang),
     [translations, lang]
@@ -166,47 +188,73 @@ export default function App() {
     });
   }, []);
 
-  // Subscribe to season data in real time (instant updates when results or FIA overrides change!)
+  // Subscribe to season data in real time
   useEffect(() => {
     setLiveResultsPatch({});
+    setAutoLoadedSeason(null);
     return subscribeSeason(year, setSeason);
   }, [year]);
 
+  // Auto-load future seasons (e.g. 2028+) directly from OpenF1 if Firestore does not have them yet
+  useEffect(() => {
+    if (!season || !season.isFallback || season.year !== year) return;
+    let cancelled = false;
+    fetchSeasonScheduleFromOpenF1(year, season.drivers).then((live) => {
+      if (cancelled || !live) return;
+      setAutoLoadedSeason(live);
+      if (profile?.isSuperAdmin) {
+        saveSeasonData(live).catch(() => {});
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [season?.year, season?.isFallback, year, profile?.isSuperAdmin]);
+
+  // Base season (prefer Firestore real doc, then auto-loaded OpenF1 schedule, then fallback)
+  const baseSeason = useMemo<SeasonData | null>(() => {
+    if (!season) return null;
+    if (season.isFallback && autoLoadedSeason && autoLoadedSeason.year === season.year) {
+      return autoLoadedSeason;
+    }
+    return season;
+  }, [season, autoLoadedSeason]);
+
   // Instant OpenF1 browser auto-fetch for any newly ended session not yet persisted in Firestore
   useEffect(() => {
-    if (!season) return;
+    if (!baseSeason) return;
     const now = Date.now();
-    const missingEnded = season.sessions.filter((s) => {
+    const missingEnded = baseSeason.sessions.filter((s) => {
       if (!s.sessionKey) return false;
       const endMs = Date.parse(s.dateEndUtc);
       if (Number.isNaN(endMs) || endMs > now) return false;
       const key = makeResultKey(s.gp, s.sesion);
-      return !season.results[key] && !liveResultsPatch[key];
+      return !baseSeason.results[key] && !liveResultsPatch[key];
     });
     if (missingEnded.length === 0) return;
 
     let cancelled = false;
-    // Fetch up to 3 most recently ended missing sessions right away from OpenF1 (CORS-enabled!)
     const targets = missingEnded.slice(-3);
     Promise.all(
       targets.map(async (s) => {
         const key = makeResultKey(s.gp, s.sesion);
-        const res = await fetchSingleSessionResultFromOpenF1(s, season.overrides[key]);
+        const res = await fetchSingleSessionResultFromOpenF1(s, baseSeason.overrides[key]);
         return res ? ([key, res] as const) : null;
       })
     ).then((fetched) => {
       if (cancelled) return;
-      const entries = fetched.filter((x): x is readonly [string, NonNullable<typeof x>[1]] => x !== null);
+      const entries = fetched.filter(
+        (x): x is readonly [string, NonNullable<typeof x>[1]] => x !== null
+      );
       if (entries.length === 0) return;
 
       const patch = Object.fromEntries(entries);
       setLiveResultsPatch((prev) => ({ ...prev, ...patch }));
 
-      // If current user is Super-Admin, persist automatically to Firestore for everyone!
       if (profile?.isSuperAdmin) {
         saveSeasonData({
-          ...season,
-          results: { ...season.results, ...patch },
+          ...baseSeason,
+          results: { ...baseSeason.results, ...patch },
         }).catch(() => {});
       }
     });
@@ -214,17 +262,22 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [season, profile?.isSuperAdmin]);
+  }, [baseSeason, profile?.isSuperAdmin]);
 
-  // Effective season merging Firestore results + instant live browser OpenF1 patch
+  // Effective season merging Firestore/auto-loaded schedule + instant live browser OpenF1 patch
   const effectiveSeason = useMemo<SeasonData | null>(() => {
-    if (!season) return null;
-    if (Object.keys(liveResultsPatch).length === 0) return season;
+    if (!baseSeason) return null;
+    if (Object.keys(liveResultsPatch).length === 0) return baseSeason;
     return {
-      ...season,
-      results: { ...liveResultsPatch, ...season.results },
+      ...baseSeason,
+      results: { ...liveResultsPatch, ...baseSeason.results },
     };
-  }, [season, liveResultsPatch]);
+  }, [baseSeason, liveResultsPatch]);
+
+  // Subscribe to Global Standings across ALL leagues for the selected year
+  useEffect(() => {
+    return subscribeGlobalStandings(year, setGlobalStandingsDocs);
+  }, [year]);
 
   // Refresh leagues
   const refreshLeagues = useCallback(async () => {
@@ -238,6 +291,8 @@ export default function App() {
         if (prev && all.some((l) => l.id === prev)) return prev;
         return mine[0]?.id ?? pub[0]?.id ?? null;
       });
+    } else {
+      setActiveLeagueId(null);
     }
   }, [profile?.uid]);
 
@@ -262,17 +317,17 @@ export default function App() {
     findLeagueByInviteCode(code)
       .then(async (league) => {
         if (!league) {
-          setBannerMsg(`Código de invitación "${code}" no encontrado.`);
+          setBannerMsg(t('invite_not_found', { code }));
           return;
         }
-        const joined = await joinLeague(league.id, profile);
+        const joined = await joinLeague(league.id, profile, t);
         await refreshLeagues();
         setActiveLeagueId(joined.id);
         setActiveTab('submit');
-        setBannerMsg(`🏁 ¡Te has unido a "${joined.name}"!`);
+        setBannerMsg(t('joined_league_banner', { name: joined.name }));
       })
       .catch((err: unknown) => setBannerMsg((err as Error).message));
-  }, [pendingJoinCode, profile, refreshLeagues]);
+  }, [pendingJoinCode, profile, refreshLeagues, t]);
 
   // Active league object
   const activeLeague = useMemo(() => {
@@ -301,8 +356,7 @@ export default function App() {
     return subscribeLeagueBets(activeLeague.id, year, setSessionBets);
   }, [activeLeague?.id, year]);
 
-  // Normalize legacy imported UIDs through league.legacyAliases so claimed seats
-  // (e.g. EVA) seamlessly merge historical 2026 bets with their real Google account everywhere!
+  // Normalize legacy imported UIDs through league.legacyAliases
   const normalizedSessionBets = useMemo<SessionBetsDoc[]>(() => {
     const aliases = activeLeague?.legacyAliases ?? {};
     const aliasKeys = Object.keys(aliases);
@@ -325,7 +379,7 @@ export default function App() {
     });
   }, [sessionBets, activeLeague?.legacyAliases, activeLeague?.members]);
 
-  // Flatten all bets + compute scores & ranking (all memoized!)
+  // Flatten all bets + compute scores & ranking
   const allBets = useMemo(
     () => normalizedSessionBets.flatMap((doc) => Object.values(doc.entries ?? {})),
     [normalizedSessionBets]
@@ -333,15 +387,15 @@ export default function App() {
 
   // Respect Parc Fermé for Heatmap/Analytics of open sessions
   const visibleBetsForStats = useMemo(() => {
-    if (!activeLeague?.parcFerme || !season) return allBets;
+    if (!activeLeague?.parcFerme || !effectiveSeason) return allBets;
     const now = Date.now();
     return allBets.filter((b) => {
       if (profile && b.uid === profile.uid) return true;
-      const calSes = season.sessions.find((s) => s.gp === b.gp && s.sesion === b.sesion);
+      const calSes = effectiveSeason.sessions.find((s) => s.gp === b.gp && s.sesion === b.sesion);
       if (!calSes) return true;
       return now >= Date.parse(calSes.lockAtUtc || calSes.dateStartUtc);
     });
-  }, [allBets, activeLeague?.parcFerme, season, profile]);
+  }, [allBets, activeLeague?.parcFerme, effectiveSeason, profile]);
 
   const scored = useMemo(() => {
     if (!effectiveSeason) return [];
@@ -353,6 +407,31 @@ export default function App() {
     return computeRanking(scored, activeLeague?.members, effectiveSeason.calendar);
   }, [scored, activeLeague?.members, effectiveSeason]);
 
+  // Auto-publish active league scored standings into `global_standings` when member/super-admin
+  useEffect(() => {
+    if (!activeLeague || !effectiveSeason || ranking.length === 0 || !profile) return;
+    const canPublish =
+      Boolean(profile.isSuperAdmin) || activeLeague.memberIds.includes(profile.uid);
+    if (!canPublish) return;
+    publishLeagueGlobalStandings(activeLeague, effectiveSeason.year, ranking).catch(() => {});
+  }, [activeLeague, effectiveSeason?.year, ranking, profile]);
+
+  // Merge Firestore global docs with live active league ranking in memory for instant feedback
+  const mergedGlobalStandings = useMemo<GlobalLeagueStandingDoc[]>(() => {
+    if (!activeLeague || !effectiveSeason || ranking.length === 0) return globalStandingsDocs;
+    const liveDoc: GlobalLeagueStandingDoc = {
+      docId: `${effectiveSeason.year}__${activeLeague.id}`,
+      year: effectiveSeason.year,
+      leagueId: activeLeague.id,
+      leagueName: activeLeague.name,
+      visibility: activeLeague.visibility,
+      rows: ranking,
+      updatedAt: new Date().toISOString(),
+    };
+    const filtered = globalStandingsDocs.filter((d) => d.leagueId !== activeLeague.id);
+    return [...filtered, liveDoc];
+  }, [globalStandingsDocs, activeLeague, effectiveSeason, ranking]);
+
   const handleLangChange = (code: string) => {
     setLang(code);
     localStorage.setItem('porra_f1_lang', code);
@@ -362,7 +441,7 @@ export default function App() {
     try {
       await signInWithGoogle(demoNewUser);
     } catch (err: unknown) {
-      setBannerMsg((err as Error).message || 'Error al iniciar sesión con Google.');
+      setBannerMsg((err as Error).message || t('google_login_error'));
     }
   };
 
@@ -387,7 +466,7 @@ export default function App() {
     await refreshLeagues();
   };
 
-  // --- INITIAL LOADING SPLASH (prevents 0.1s flash before Firebase Auth resolves) ---
+  // --- INITIAL LOADING SPLASH ---
   if (!authLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -398,14 +477,14 @@ export default function App() {
             className="h-8 mx-auto animate-pulse"
           />
           <p className="text-xs font-mono-f1 uppercase tracking-[0.25em] text-zinc-400">
-            Conectando con el paddock...
+            {t('connecting_paddock')}
           </p>
         </div>
       </div>
     );
   }
 
-  // --- LANDING / LOGIN GATE (if not signed in and not in guest mode) ---
+  // --- LANDING / LOGIN GATE ---
   if (authLoaded && !authUser && !guestMode) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4 border-t-2 border-[#e10600]">
@@ -418,29 +497,25 @@ export default function App() {
                 className="h-6"
               />
               <span className="font-mono-f1 text-xs font-semibold text-zinc-500">
-                TEMPORADA {year}
+                {t('season_upper', { year })}
               </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-white">
               {t('app_title')}
             </h1>
-            <p className="text-sm text-zinc-400 mt-1.5">
-              Porra de Fórmula 1 con ligas públicas y privadas, Parque Cerrado y puntuación oficial
-              de OpenF1.
-            </p>
+            <p className="text-sm text-zinc-400 mt-1.5">{t('app_tagline')}</p>
           </div>
 
           <div className="p-7 space-y-3.5">
             {!isFirebaseConfigured && (
               <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-amber-400 text-xs text-zinc-300">
-                Modo Demo Local activo (sin `.env` de Firebase).
+                {t('demo_mode_notice')}
               </div>
             )}
 
             {pendingJoinCode && (
               <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-emerald-400 text-xs text-zinc-200">
-                Invitación detectada: <strong className="font-mono-f1">{pendingJoinCode}</strong>.
-                Inicia sesión con Google para unirte.
+                {t('invite_detected', { code: pendingJoinCode })}
               </div>
             )}
 
@@ -466,7 +541,7 @@ export default function App() {
                 className="w-full py-2.5 px-4 rounded-md bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Simular registro nuevo (código 3 letras)</span>
+                <span>{t('demo_simulate_signup')}</span>
               </button>
             )}
 
@@ -505,6 +580,7 @@ export default function App() {
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
     { id: 'submit', label: t('tab_submit'), icon: <Flag className="w-4 h-4" /> },
     { id: 'standings', label: t('tab_standings'), icon: <Trophy className="w-4 h-4" /> },
+    { id: 'global', label: t('tab_global'), icon: <Globe className="w-4 h-4" /> },
     { id: 'evolution', label: t('tab_evolution'), icon: <TrendingUp className="w-4 h-4" /> },
     { id: 'h2h', label: t('tab_h2h'), icon: <Swords className="w-4 h-4" /> },
     { id: 'awards', label: t('tab_awards'), icon: <Award className="w-4 h-4" /> },
@@ -525,7 +601,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* First-time Google Onboarding OR Edit Profile Modal (3-letter uppercase cosmetic code!) */}
+      {/* First-time Google Onboarding OR Edit Profile Modal */}
       {authUser && profileChecked && (!profile || editingProfile) && (
         <OnboardingModal
           email={authUser.email}
@@ -534,6 +610,7 @@ export default function App() {
           initialCode={profile?.pilotCode}
           initialColor={profile?.accentColor}
           isEdit={Boolean(profile)}
+          t={t}
           onCancel={profile ? () => setEditingProfile(false) : undefined}
           onSave={handleSaveProfile}
         />
@@ -544,13 +621,12 @@ export default function App() {
         <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-center text-[11px] text-amber-200 flex items-center justify-center gap-2 flex-wrap">
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
           <span>
-            <strong>Modo Demo Local</strong> · Todo funciona en tu navegador. Añade tu{' '}
-            <code className="font-mono-f1">.env</code> de Firebase Spark para activar producción.
+            <strong>{t('demo_ribbon_title')}</strong> · {t('demo_ribbon_text')}
           </span>
         </div>
       )}
 
-      {/* Top Broadcast Header — thin F1 red top stripe, flat dark surface, underline nav */}
+      {/* Top Broadcast Header */}
       <header className="sticky top-0 z-30 bg-[#0b0b0e]/95 backdrop-blur-md border-t-2 border-[#e10600] border-b border-white/[0.08]">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
@@ -580,12 +656,12 @@ export default function App() {
               <select
                 value={year}
                 onChange={(e) => setYear(Number(e.target.value))}
-                aria-label="Temporada"
+                aria-label={t('season_label')}
                 className="bg-[#121217] border border-white/12 rounded-md px-2 py-0.5 font-mono-f1 text-xs font-semibold text-white outline-none cursor-pointer"
               >
-                {AVAILABLE_YEARS.map((yr) => (
+                {availableYears.map((yr) => (
                   <option key={yr} value={yr} className="bg-[#121217]">
-                    {yr === 2027 ? '2027 (Próx.)' : yr}
+                    {yr}
                   </option>
                 ))}
               </select>
@@ -625,7 +701,7 @@ export default function App() {
                   type="button"
                   onClick={() => setEditingProfile(true)}
                   className="flex items-center gap-1.5 group cursor-pointer"
-                  title="Editar código cosmético de 3 letras"
+                  title={t('edit_pilot_code_title')}
                 >
                   <PilotCodeBadge
                     code={profile.pilotCode}
@@ -688,20 +764,20 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-5">
         {bannerMsg && (
-          <div className="p-3.5 rounded-xl bg-[#e10600]/15 border border-[#e10600]/40 text-sm text-white flex items-center justify-between gap-2">
+          <div className="px-4 py-3 rounded-md bg-[#e10600]/15 border-l-2 border-[#e10600] text-sm text-white flex items-center justify-between gap-2">
             <span>{bannerMsg}</span>
             <button
               type="button"
               onClick={() => setBannerMsg(null)}
               className="text-xs font-bold text-zinc-300 hover:text-white cursor-pointer"
             >
-              Cerrar
+              {t('close_btn')}
             </button>
           </div>
         )}
 
         {!effectiveSeason ? (
-          <div className="py-20 text-center text-zinc-500 text-sm">Cargando telemetría F1...</div>
+          <div className="py-20 text-center text-zinc-500 text-sm">{t('loading_telemetry')}</div>
         ) : (
           <>
             {activeTab === 'submit' && (
@@ -711,15 +787,17 @@ export default function App() {
                 season={effectiveSeason}
                 sessionBets={normalizedSessionBets}
                 t={t}
+                lang={lang}
                 translateSession={trSession}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onJoinLeague={() => setActiveTab('leagues')}
                 onSubmit={async (params) => {
-                  if (!profile || !activeLeague) throw new Error('Inicia sesión y elige una liga.');
+                  if (!profile || !activeLeague) throw new Error(t('err_signin_league_first'));
                   return await submitPrediction({
                     league: activeLeague,
                     user: profile,
                     year: effectiveSeason.year,
+                    t,
                     ...params,
                   });
                 }}
@@ -738,6 +816,15 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'global' && (
+              <GlobalStandingsView
+                user={profile}
+                year={effectiveSeason.year}
+                leagueStandings={mergedGlobalStandings}
+                t={t}
+              />
+            )}
+
             {activeTab === 'evolution' && (
               <EvolutionView league={activeLeague} season={effectiveSeason} scored={scored} t={t} />
             )}
@@ -748,6 +835,7 @@ export default function App() {
                 ranking={ranking}
                 scored={scored}
                 allBets={visibleBetsForStats}
+                t={t}
                 translateSession={trSession}
               />
             )}
@@ -780,6 +868,7 @@ export default function App() {
                 season={effectiveSeason}
                 sessionBets={normalizedSessionBets}
                 t={t}
+                lang={lang}
                 translateSession={trSession}
               />
             )}
@@ -788,6 +877,7 @@ export default function App() {
               <PalmaresView
                 league={activeLeague}
                 activeYear={year}
+                t={t}
                 onSelectYear={(yr, goTab) => {
                   setYear(yr);
                   if (goTab) setActiveTab(goTab);
@@ -802,6 +892,7 @@ export default function App() {
                 publicLeagues={publicLeagues}
                 activeLeagueId={activeLeague?.id ?? null}
                 activeYear={year}
+                t={t}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onSelectLeague={(id) => {
                   setActiveLeagueId(id);
@@ -824,14 +915,14 @@ export default function App() {
                 onJoinByCode={async (code) => {
                   if (!profile) return;
                   const target = await findLeagueByInviteCode(code);
-                  if (!target) throw new Error(`No existe ninguna liga con el código "${code}".`);
-                  const joined = await joinLeague(target.id, profile);
+                  if (!target) throw new Error(t('err_no_league_with_code', { code }));
+                  const joined = await joinLeague(target.id, profile, t);
                   await refreshLeagues();
                   setActiveLeagueId(joined.id);
                 }}
                 onJoinPublic={async (leagueId) => {
                   if (!profile) return;
-                  const joined = await joinLeague(leagueId, profile);
+                  const joined = await joinLeague(leagueId, profile, t);
                   await refreshLeagues();
                   setActiveLeagueId(joined.id);
                 }}
@@ -862,6 +953,8 @@ export default function App() {
                 league={activeLeague}
                 season={effectiveSeason}
                 sessionBets={sessionBets}
+                t={t}
+                translateSession={trSession}
                 onChangeYear={(yr) => setYear(yr)}
                 onSeasonUpdated={async (updated) => {
                   await saveSeasonData(updated);
@@ -876,8 +969,8 @@ export default function App() {
                   setTranslations(mergeTranslations(DEFAULT_TRANSLATIONS, bundle));
                 }}
                 onImportCsv={async (csvText) => {
-                  if (!activeLeague) throw new Error('Selecciona una liga primero.');
-                  const res = await importGoogleSheetCsv(activeLeague, effectiveSeason.year, csvText);
+                  if (!activeLeague) throw new Error(t('err_select_league_first'));
+                  const res = await importGoogleSheetCsv(activeLeague, effectiveSeason.year, csvText, t);
                   await refreshLeagues();
                   return res;
                 }}
@@ -891,7 +984,7 @@ export default function App() {
       <footer className="border-t border-white/5 py-4 px-4 text-center text-[11px] text-zinc-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
-            🏁 {t('app_title')} · Temporada {year} · {t('data_source')}
+            🏁 {t('app_title')} · {t('season_year', { year })} · {t('data_source')}
           </span>
           <div className="flex items-center gap-3 md:hidden">
             {Object.entries(translations._config.languages).map(([code, meta]) => (

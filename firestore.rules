@@ -1,5 +1,37 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model (Summary)
+// ===============================================================
+//
+// Collection: config/{docId}
+//   Global app configuration (superAdminEmails) and private translations.
+//
+// Collection: seasons/{year}
+//   Calendar, drivers, official results, overrides, and sessionLocks map.
+//
+// Collection: users/{uid}
+//   User profile (pilotCode ^[A-Z]{3}$, displayName, email, accentColor, isSuperAdmin).
+//
+// Collection: leagues/{leagueId}
+//   League metadata, membership (memberIds, members, memberCount), and settings.
+//   Subcollection: leagues/{leagueId}/session_bets/{sessionId}
+//     Per-session prediction entries map keyed by uid.
+//
+// Collection: global_standings/{docId}
+//   Document ID: "{year}__{leagueId}"
+//   Publicly readable official scored standings snapshot (no PII or Parc Fermé picks).
+//   Fields (all required; strict schema):
+//     - docId: string (immutable, == docId path param == string(year) + '__' + leagueId)
+//     - year: int (immutable on update, 2023..2100)
+//     - leagueId: string (immutable on update, 1..128 chars, existing leagues/{leagueId})
+//     - leagueName: string (1..60 chars)
+//     - visibility: string ('private' | 'public', must match leagues/{leagueId}.visibility)
+//     - rows: list (0..100 RankingRow maps)
+//     - updatedAt: string (1..64 chars, ISO 8601 timestamp)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -56,6 +88,34 @@ service cloud.firestore {
         && entry.p2 != entry.p3 && entry.p2 != entry.p4 && entry.p2 != entry.p5
         && entry.p3 != entry.p4 && entry.p3 != entry.p5
         && entry.p4 != entry.p5;
+    }
+
+    function isValidGlobalStanding(data, docId) {
+      return data.keys().hasAll([
+          'docId', 'year', 'leagueId', 'leagueName', 'visibility', 'rows', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'year', 'leagueId', 'leagueName', 'visibility', 'rows', 'updatedAt'
+        ])
+        && data.docId is string
+        && data.docId == docId
+        && data.year is int
+        && data.year >= 2023
+        && data.year <= 2100
+        && data.leagueId is string
+        && data.leagueId.size() > 0
+        && data.leagueId.size() <= 128
+        && docId == string(data.year) + '__' + data.leagueId
+        && data.leagueName is string
+        && data.leagueName.size() >= 1
+        && data.leagueName.size() <= 60
+        && data.visibility in ['private', 'public']
+        && data.rows is list
+        && data.rows.size() <= 100
+        && (data.rows.size() == 0 || data.rows[0] is map)
+        && data.updatedAt is string
+        && data.updatedAt.size() > 0
+        && data.updatedAt.size() <= 64;
     }
 
     // --- GLOBAL CONFIG & PRIVATE TRANSLATIONS ---
@@ -188,6 +248,42 @@ service cloud.firestore {
 
         allow delete: if isLeagueAdmin(leagueId) || isSuperAdmin();
       }
+    }
+
+    // --- GLOBAL STANDINGS (1 doc per year + league -> 1-query Global Leaderboard, zero Parc Fermé leaks) ---
+    match /global_standings/{docId} {
+      allow read: if true;
+
+      allow create: if isSuperAdmin() || (
+        isSignedIn()
+        && isValidGlobalStanding(request.resource.data, docId)
+        && isLeagueMember(request.resource.data.leagueId)
+        && request.resource.data.visibility == getLeague(request.resource.data.leagueId).data.visibility
+      );
+
+      allow update: if isSuperAdmin() || (
+        isSignedIn()
+        && isValidGlobalStanding(request.resource.data, docId)
+        && request.resource.data.leagueId == resource.data.leagueId
+        && request.resource.data.year == resource.data.year
+        && isLeagueMember(request.resource.data.leagueId)
+        && request.resource.data.visibility == getLeague(request.resource.data.leagueId).data.visibility
+      );
+
+      allow delete: if isSuperAdmin() || (
+        isSignedIn()
+        && 'leagueId' in resource.data
+        && resource.data.leagueId is string
+        && resource.data.leagueId.size() > 0
+        && resource.data.leagueId.size() <= 128
+        && !resource.data.leagueId.matches('.*/.*')
+        && isLeagueAdmin(resource.data.leagueId)
+      );
+    }
+
+    // --- DEFAULT DENY ---
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

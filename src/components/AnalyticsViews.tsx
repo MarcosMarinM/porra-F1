@@ -16,6 +16,7 @@ import {
   OFFICIAL_RULES_DOC_URL,
   SESSION_VALUES,
 } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import {
   computeAwards,
   computeEvolutionSeries,
@@ -43,7 +44,7 @@ export const EvolutionView: React.FC<{
   league: League | null;
   season: SeasonData;
   scored: ScoredPrediction[];
-  t: (k: string) => string;
+  t: TranslateFn;
 }> = ({ league, season, scored, t }) => {
   const [mode, setMode] = useState<'cumulative' | 'positions' | 'gap'>('cumulative');
 
@@ -67,9 +68,9 @@ export const EvolutionView: React.FC<{
         </h3>
         <div className="f1-segmented self-start">
           {[
-            { id: 'cumulative' as const, label: 'Puntos' },
-            { id: 'positions' as const, label: 'Posición' },
-            { id: 'gap' as const, label: 'Gap líder' },
+            { id: 'cumulative' as const, label: t('evo_points') },
+            { id: 'positions' as const, label: t('evo_position') },
+            { id: 'gap' as const, label: t('evo_gap') },
           ].map((m) => (
             <button
               key={m.id}
@@ -146,8 +147,9 @@ export const HeadToHeadView: React.FC<{
   ranking: RankingRow[];
   scored: ScoredPrediction[];
   allBets: PredictionEntry[];
+  t: TranslateFn;
   translateSession: (s: SessionType) => string;
-}> = ({ league, ranking, scored, allBets, translateSession }) => {
+}> = ({ league, ranking, scored, allBets, t, translateSession }) => {
   const pilots = useMemo(() => {
     if (ranking.length >= 2) {
       return ranking.map((r) => ({ uid: r.uid, code: r.pilotCode }));
@@ -161,6 +163,13 @@ export const HeadToHeadView: React.FC<{
   const [uidA, setUidA] = useState(pilots[0]?.uid ?? '');
   const [uidB, setUidB] = useState(pilots[1]?.uid ?? '');
 
+  useEffect(() => {
+    if (pilots.length >= 2) {
+      if (!pilots.some((p) => p.uid === uidA)) setUidA(pilots[0].uid);
+      if (!pilots.some((p) => p.uid === uidB)) setUidB(pilots[1].uid);
+    }
+  }, [pilots, uidA, uidB]);
+
   const stats = useMemo(() => {
     if (!uidA || !uidB || uidA === uidB) return null;
     return computeHeadToHead(scored, allBets, uidA, uidB, league?.members);
@@ -169,7 +178,7 @@ export const HeadToHeadView: React.FC<{
   if (pilots.length < 2) {
     return (
       <div className="f1-panel py-14 px-6 text-center text-zinc-500 text-sm">
-        Se necesitan al menos 2 pilotos en la liga para el comparador Cara a Cara.
+        {t('h2h_need_two')}
       </div>
     );
   }
@@ -208,7 +217,7 @@ export const HeadToHeadView: React.FC<{
     <div className="f1-panel overflow-hidden">
       <div className="f1-panel-header px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-          Cara a cara
+          {t('tab_h2h')}
         </h3>
         <div className="flex items-center gap-2">
           <select
@@ -239,13 +248,13 @@ export const HeadToHeadView: React.FC<{
 
       <div className="p-6">
         {!stats ? (
-          <p className="text-center text-sm text-zinc-500 py-8">Elige dos pilotos distintos.</p>
+          <p className="text-center text-sm text-zinc-500 py-8">{t('h2h_choose_distinct')}</p>
         ) : (
           <div className="space-y-6">
             <div className="flex items-center justify-between pb-5 border-b border-white/[0.06]">
               <PilotCodeBadge code={stats.pilotA.code} accentColor={stats.pilotA.color} size="lg" />
               <div className="text-center">
-                <div className="text-[11px] text-zinc-500">Índice de coincidencia 🐑</div>
+                <div className="text-[11px] text-zinc-500">{t('h2h_overlap')}</div>
                 <div className="font-mono-f1 text-lg font-bold text-white">
                   {stats.overlapRate}%
                 </div>
@@ -254,18 +263,27 @@ export const HeadToHeadView: React.FC<{
             </div>
 
             <div className="space-y-4">
-              <MetricBar label="Puntos totales" a={stats.totalPointsA} b={stats.totalPointsB} suffix=" pts" />
-              <MetricBar label="Duelos de GP" a={stats.gpWinsA} b={stats.gpWinsB} />
-              <MetricBar label="Duelos de sesión" a={stats.sessionWinsA} b={stats.sessionWinsB} />
-              <MetricBar label="Posiciones exactas" a={stats.exactHitsA} b={stats.exactHitsB} />
-              <MetricBar label="Aciertos P1" a={stats.p1HitsA} b={stats.p1HitsB} />
-              <MetricBar label="Mazepin acertados" a={stats.mazHitsA} b={stats.mazHitsB} />
-              <MetricBar label="Vueltas rápidas" a={stats.vrHitsA} b={stats.vrHitsB} />
+              <MetricBar
+                label={t('h2h_total_pts')}
+                a={stats.totalPointsA}
+                b={stats.totalPointsB}
+                suffix={` ${t('pts_suffix')}`}
+              />
+              <MetricBar label={t('h2h_gp_duels')} a={stats.gpWinsA} b={stats.gpWinsB} />
+              <MetricBar
+                label={t('h2h_session_duels')}
+                a={stats.sessionWinsA}
+                b={stats.sessionWinsB}
+              />
+              <MetricBar label={t('h2h_exact_hits')} a={stats.exactHitsA} b={stats.exactHitsB} />
+              <MetricBar label={t('h2h_p1_hits')} a={stats.p1HitsA} b={stats.p1HitsB} />
+              <MetricBar label={t('h2h_maz_hits')} a={stats.mazHitsA} b={stats.mazHitsB} />
+              <MetricBar label={t('h2h_vr_hits')} a={stats.vrHitsA} b={stats.vrHitsB} />
             </div>
 
             <div className="pt-5 border-t border-white/[0.06]">
               <div className="text-xs font-semibold text-zinc-400 mb-3">
-                Puntos por tipo de sesión
+                {t('h2h_pts_by_session')}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-white/[0.06] border border-white/[0.06] rounded-md overflow-hidden">
                 {SESSION_VALUES.map((s) => (
@@ -288,7 +306,7 @@ export const HeadToHeadView: React.FC<{
 };
 
 /* ============================================================================
- * 3. PREMIOS DIVERTIDOS (GRID PLANO LIMPIO, SIN GRADIENTES NI CAJAS DOBLES)
+ * 3. PREMIOS DIVERTIDOS
  * ========================================================================== */
 export const AwardsView: React.FC<{
   league: League | null;
@@ -296,7 +314,7 @@ export const AwardsView: React.FC<{
   ranking: RankingRow[];
   scored: ScoredPrediction[];
   allBets: PredictionEntry[];
-  t: (k: string) => string;
+  t: TranslateFn;
   translateSession: (s: SessionType) => string;
 }> = ({ league, season, ranking, scored, allBets, t, translateSession }) => {
   const captureRef = useRef<HTMLDivElement>(null);
@@ -317,7 +335,7 @@ export const AwardsView: React.FC<{
     <div ref={captureRef} className="f1-panel overflow-hidden">
       <div className="capture-only items-center justify-between pb-3 mb-3 border-b border-[#e10600]">
         <span className="font-bold tracking-[0.16em] text-sm text-white">
-          PREMIOS · LA CARRERA MÁS SURREALIST
+          {t('awards_capture_prefix')} · {t('app_title')}
         </span>
         <span className="font-mono-f1 text-xs text-zinc-400">
           {league?.name} · {season.year}
@@ -394,7 +412,7 @@ export const AwardsView: React.FC<{
 export const HeatmapView: React.FC<{
   league: League | null;
   allBets: PredictionEntry[];
-  t: (k: string) => string;
+  t: TranslateFn;
   translateSession: (s: SessionType) => string;
 }> = ({ league, allBets, t, translateSession }) => {
   const [filter, setFilter] = useState<'all' | SessionType>('all');
@@ -433,7 +451,9 @@ export const HeatmapView: React.FC<{
             <table className="w-full border-collapse font-mono-f1 text-xs">
               <thead>
                 <tr>
-                  <th className="p-2 text-left text-zinc-500 sticky left-0 bg-[#121217]">PILOTO</th>
+                  <th className="p-2 text-left text-zinc-500 sticky left-0 bg-[#121217]">
+                    {t('col_pilot')}
+                  </th>
                   {data.drivers.map((drv) => (
                     <th key={drv} className="p-2 text-center text-zinc-400 font-semibold">
                       {drv}
@@ -485,9 +505,10 @@ export const HistoryView: React.FC<{
   league: League | null;
   season: SeasonData;
   sessionBets: SessionBetsDoc[];
-  t: (k: string) => string;
+  t: TranslateFn;
+  lang: string;
   translateSession: (s: SessionType) => string;
-}> = ({ user, league, season, sessionBets, t, translateSession }) => {
+}> = ({ user, league, season, sessionBets, t, lang, translateSession }) => {
   const captureRef = useRef<HTMLDivElement>(null);
 
   const defaultGp = useMemo(() => {
@@ -577,7 +598,7 @@ export const HistoryView: React.FC<{
                 {t('parc_ferme_hidden')}
               </div>
             </div>
-            {lockAtUtc && <CountdownGantry lockAtUtc={lockAtUtc} compact />}
+            {lockAtUtc && <CountdownGantry lockAtUtc={lockAtUtc} compact t={t} lang={lang} />}
           </div>
 
           <div className="divide-y divide-white/[0.06] border border-white/[0.06] rounded-md">
@@ -598,12 +619,12 @@ export const HistoryView: React.FC<{
                   {hasBet ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
                       <Check className="w-3.5 h-3.5" />
-                      Enviada
+                      {t('status_submitted')}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
                       <Clock className="w-3.5 h-3.5" />
-                      Pendiente
+                      {t('status_pending')}
                     </span>
                   )}
                 </div>
@@ -614,7 +635,7 @@ export const HistoryView: React.FC<{
           {user && betDoc?.entries?.[user.uid] && (
             <div className="pt-2 space-y-2">
               <div className="text-xs font-semibold text-zinc-400">
-                Tu pronóstico guardado (visible solo para ti hasta el cierre)
+                {t('your_saved_hidden_bet')}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[
@@ -726,9 +747,9 @@ export const HistoryView: React.FC<{
 };
 
 /* ============================================================================
- * 6. REGLAMENTO (EDITORIAL LIMPIO)
+ * 6. REGLAMENTO
  * ========================================================================== */
-export const RulesView: React.FC<{ t: (k: string) => string }> = ({ t }) => {
+export const RulesView: React.FC<{ t: TranslateFn }> = ({ t }) => {
   return (
     <div className="f1-panel p-6 space-y-6 max-w-4xl">
       <div className="pb-4 border-b border-white/[0.07] flex items-center justify-between flex-wrap gap-3">
@@ -766,35 +787,35 @@ export const RulesView: React.FC<{ t: (k: string) => string }> = ({ t }) => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-2">
         <div className="space-y-2">
           <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            Criterios de desempate
+            {t('rules_tiebreakers_title')}
           </h4>
           <ol className="text-xs text-zinc-300 space-y-1.5 list-decimal list-inside">
-            <li>Más plenos en Carrera (5 posiciones exactas)</li>
-            <li>Más victorias de sesión en Carrera</li>
-            <li>Más victorias en Clasificación</li>
-            <li>Más victorias en Esprint</li>
-            <li>Más victorias en Clasificación del Esprint</li>
-            <li>Más aciertos en Premio Mazepin</li>
-            <li>Más aciertos en Vuelta Rápida (si persiste → ex-aequo)</li>
+            <li>{t('rules_tb_1')}</li>
+            <li>{t('rules_tb_2')}</li>
+            <li>{t('rules_tb_3')}</li>
+            <li>{t('rules_tb_4')}</li>
+            <li>{t('rules_tb_5')}</li>
+            <li>{t('rules_tb_6')}</li>
+            <li>{t('rules_tb_7')}</li>
           </ol>
         </div>
 
         <div className="space-y-2">
           <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            Cierre y visibilidad
+            {t('rules_lock_visibility_title')}
           </h4>
           <ul className="text-xs text-zinc-300 space-y-2 leading-relaxed">
             <li>
-              <strong className="text-white">Cierre automático:</strong> las porras se bloquean en
-              el servidor en el minuto exacto de inicio oficial de cada sesión.
+              <strong className="text-white">{t('rules_auto_lock_label')}</strong>{' '}
+              {t('rules_auto_lock_desc')}
             </li>
             <li>
-              <strong className="text-white">Anti-copia 75 %:</strong> máximo 5/7 coincidencias en
-              Carrera y 3/5 en el resto de sesiones cuando la liga lo activa.
+              <strong className="text-white">{t('rules_anticopy_label')}</strong>{' '}
+              {t('rules_anticopy_desc')}
             </li>
             <li>
-              <strong className="text-white">Parque Cerrado:</strong> si el administrador de la liga
-              lo activa, los pronósticos rivales solo se revelan al empezar la sesión.
+              <strong className="text-white">{t('rules_parc_ferme_label')}</strong>{' '}
+              {t('rules_parc_ferme_desc')}
             </li>
           </ul>
         </div>

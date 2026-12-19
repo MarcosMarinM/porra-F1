@@ -13,6 +13,7 @@ import {
   makeSessionDocId,
   SESSION_VALUES,
 } from '../domain/constants';
+import type { TranslateFn } from '../domain/i18n';
 import { evaluateSimilarity, hasDuplicateTop5 } from '../domain/scoring';
 import type {
   CalendarSession,
@@ -31,7 +32,8 @@ interface PredictionBuilderProps {
   league: League | null;
   season: SeasonData;
   sessionBets: SessionBetsDoc[];
-  t: (key: string) => string;
+  t: TranslateFn;
+  lang: string;
   translateSession: (s: SessionType) => string;
   onSubmit: (params: {
     gp: string;
@@ -51,6 +53,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
   season,
   sessionBets,
   t,
+  lang,
   translateSession,
   onSubmit,
   onRequestSignIn,
@@ -73,7 +76,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
     nextUpcomingSession?.sesion ?? 'Clasificación'
   );
 
-  // Reset GP/session cleanly whenever the user switches season (e.g. 2026 -> 2027)
+  // Reset GP/session cleanly whenever the user switches season
   useEffect(() => {
     const nextSes =
       season.sessions.find((s) => Date.parse(s.lockAtUtc || s.dateStartUtc) > Date.now()) ??
@@ -294,17 +297,15 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
     return (
       <div className="f1-panel py-14 px-6 text-center space-y-4">
         <h3 className="text-base font-bold text-white">
-          {league ? `No estás inscrito en "${league.name}"` : 'Selecciona o crea una liga'}
+          {league ? t('not_member_title', { name: league.name }) : t('select_or_create_league')}
         </h3>
-        <p className="text-sm text-zinc-400 max-w-md mx-auto">
-          Para enviar pronósticos primero únete o crea una liga.
-        </p>
+        <p className="text-sm text-zinc-400 max-w-md mx-auto">{t('join_or_create_hint')}</p>
         <button
           type="button"
           onClick={onJoinLeague}
           className="px-5 py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
         >
-          Ir a Ligas
+          {t('go_to_leagues')}
         </button>
       </div>
     );
@@ -361,7 +362,9 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
         {activeCalSession && (
           <CountdownGantry
             lockAtUtc={activeCalSession.lockAtUtc || activeCalSession.dateStartUtc}
-            label={`${translateSession(selectedSession)} · Cierre al inicio oficial`}
+            label={t('lock_at_official_start', { session: translateSession(selectedSession) })}
+            t={t}
+            lang={lang}
           />
         )}
       </div>
@@ -372,7 +375,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
         <div className="lg:col-span-5 f1-panel overflow-hidden">
           <div className="px-5 py-3.5 f1-panel-header flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-              Tu pronóstico · {t('top5_label')}
+              {t('your_prediction_top5', { top5: t('top5_label') })}
             </h3>
             {!isLocked && picks.some(Boolean) && (
               <button
@@ -384,7 +387,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                 className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Limpiar</span>
+                <span>{t('clear_btn')}</span>
               </button>
             )}
           </div>
@@ -413,7 +416,9 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                       </div>
                     ) : (
                       <span className="text-xs text-zinc-500">
-                        {focused ? 'Selecciona un piloto en la parrilla →' : `Vacío (${t(`pos_${idx + 1}`)})`}
+                        {focused
+                          ? t('select_driver_grid_hint')
+                          : t('empty_slot', { pos: t(`pos_${idx + 1}`) })}
                       </span>
                     )}
                   </div>
@@ -458,7 +463,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
               );
             })}
 
-            {/* Extras for Race — clean flat rows */}
+            {/* Extras for Race */}
             {isRace && (
               <>
                 <div
@@ -473,12 +478,12 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   }
                 >
                   <span className="text-xs font-semibold text-fuchsia-300">
-                    Vuelta rápida (+1 pt)
+                    {t('fast_lap_pts')}
                   </span>
                   {vr ? (
                     <DriverBadge acronym={vr} driversMap={driversMap} variant="vr" />
                   ) : (
-                    <span className="text-xs text-zinc-500">Sin elegir</span>
+                    <span className="text-xs text-zinc-500">{t('not_chosen')}</span>
                   )}
                 </div>
 
@@ -494,12 +499,12 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   }
                 >
                   <span className="text-xs font-semibold text-amber-300">
-                    🐢 Premio Mazepin (+3 pts)
+                    {t('mazepin_pts')}
                   </span>
                   {maz ? (
                     <DriverBadge acronym={maz} driversMap={driversMap} variant="maz" />
                   ) : (
-                    <span className="text-xs text-zinc-500">Sin elegir</span>
+                    <span className="text-xs text-zinc-500">{t('not_chosen')}</span>
                   )}
                 </div>
               </>
@@ -507,12 +512,11 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
           </div>
 
           <div className="p-4 border-t border-white/[0.07] space-y-3 bg-[#0e0e13]">
-            {/* Minimalist 75% Similarity Progress Bar */}
             {similarityStatus?.worst && !isLocked && (
               <div className="space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-zinc-400">
-                    Similitud máx.{' '}
+                    {t('max_similarity')}{' '}
                     {!league.parcFerme && (
                       <span className="font-mono-f1 text-zinc-300">
                         ({similarityStatus.worst.againstCode})
@@ -524,8 +528,8 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                       similarityStatus.blocked ? 'text-red-400' : 'text-zinc-300'
                     }`}
                   >
-                    {similarityStatus.worst.matches}/{similarityStatus.worst.totalSlots} (máx.{' '}
-                    {similarityStatus.worst.maxAllowed})
+                    {similarityStatus.worst.matches}/{similarityStatus.worst.totalSlots} (
+                    {t('max_abbr')} {similarityStatus.worst.maxAllowed})
                   </span>
                 </div>
                 <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden">
@@ -541,9 +545,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   />
                 </div>
                 {similarityStatus.blocked && (
-                  <p className="text-[11px] text-red-400">
-                    Supera el límite del 75 %. Cambia al menos una elección.
-                  </p>
+                  <p className="text-[11px] text-red-400">{t('similarity_exceeded_hint')}</p>
                 )}
               </div>
             )}
@@ -564,9 +566,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
               <div className="py-2 text-center text-xs text-zinc-400 flex items-center justify-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" />
                 <span>
-                  {mySavedEntry
-                    ? 'Sesión cerrada · Tu porra quedó registrada'
-                    : t('session_locked')}
+                  {mySavedEntry ? t('session_closed_saved') : t('session_locked')}
                 </span>
               </div>
             ) : (
@@ -577,7 +577,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                 className="w-full py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-35 text-white font-semibold uppercase tracking-wider text-xs transition-colors cursor-pointer"
               >
                 {submitting
-                  ? 'Enviando...'
+                  ? t('submitting_btn')
                   : mySavedEntry
                     ? t('update_btn')
                     : t('submit_btn')}
@@ -586,20 +586,20 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
           </div>
         </div>
 
-        {/* Right: Clean Flat 22-Driver Grid */}
+        {/* Right: Clean Flat Driver Grid */}
         <div className="lg:col-span-7 f1-panel overflow-hidden">
           <div className="px-5 py-3.5 f1-panel-header flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-              Parrilla {season.year}
+              {t('grid_year', { year: season.year })}
             </h3>
             <span className="text-xs text-zinc-400">
               {isLocked
-                ? 'Sesión cerrada'
+                ? t('session_closed_short')
                 : activeSlot === 5
-                  ? 'Eligiendo Vuelta rápida'
+                  ? t('picking_vr')
                   : activeSlot === 6
-                    ? 'Eligiendo Premio Mazepin'
-                    : `Asignando P${Math.min(5, activeSlot + 1)}`}
+                    ? t('picking_maz')
+                    : t('assigning_pos', { pos: Math.min(5, activeSlot + 1) })}
             </span>
           </div>
 

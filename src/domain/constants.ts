@@ -48,7 +48,25 @@ export const FALLBACK_CALENDAR_2026: string[] = [
   'Abu Dhabi Grand Prix',
 ];
 
-export const AVAILABLE_YEARS: number[] = [2027, 2026, 2025, 2024, 2023];
+export const FIRST_SEASON_YEAR = 2023;
+
+export function getCurrentRealYear(): number {
+  return new Date().getFullYear();
+}
+
+export function getAvailableYears(extraYears: number[] = []): number[] {
+  const maxYear = Math.max(2027, getCurrentRealYear() + 1, ...extraYears);
+  const set = new Set<number>();
+  for (let yr = FIRST_SEASON_YEAR; yr <= maxYear; yr++) {
+    set.add(yr);
+  }
+  for (const yr of extraYears) {
+    if (yr >= FIRST_SEASON_YEAR) set.add(yr);
+  }
+  return Array.from(set).sort((a, b) => b - a);
+}
+
+export const AVAILABLE_YEARS: number[] = getAvailableYears();
 
 export const GP_FLAGS: Record<string, string> = {
   'Australian Grand Prix': '🇦🇺',

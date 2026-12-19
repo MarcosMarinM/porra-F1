@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       year:
-        description: 'Temporada F1 (ej. 2027, 2026, 2025...)'
+        description: 'Temporada F1 opcional (vacío = año actual y siguiente automáticamente)'
         required: false
-        default: '2027'
+        default: ''
       force_full:
         description: 'Recalcular todas las sesiones finalizadas'
         type: boolean
@@ -39,6 +39,6 @@ jobs:
           SUPER_ADMIN_EMAILS: ${{ secrets.SUPER_ADMIN_EMAILS }}
           OPENF1_USERNAME: ${{ secrets.OPENF1_USERNAME }}
           OPENF1_PASSWORD: ${{ secrets.OPENF1_PASSWORD }}
-          F1_YEAR: ${{ github.event.inputs.year || vars.F1_YEAR || '2026' }}
+          F1_YEAR: ${{ github.event.inputs.year || vars.F1_YEAR || '' }}
           FORCE_FULL_SYNC: ${{ github.event.inputs.force_full || '' }}
         run: npm run sync:openf1

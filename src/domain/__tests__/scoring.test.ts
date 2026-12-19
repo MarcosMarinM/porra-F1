@@ -3,6 +3,7 @@ import {
   calculateSessionScore,
   computeAwards,
   computeEvolutionSeries,
+  computeGlobalRanking,
   computeHeadToHead,
   computeHeatmapData,
   computeRanking,
@@ -11,7 +12,8 @@ import {
   scoreAllPredictions,
 } from '../scoring';
 import { isValidPilotCode, makeResultKey } from '../constants';
-import type { PredictionEntry, SessionResult } from '../types';
+import { DEFAULT_TRANSLATIONS, translateKey } from '../i18n';
+import type { GlobalLeagueStandingDoc, PredictionEntry, SessionResult } from '../types';
 
 describe('calculateSessionScore — reglamento exacto', () => {
   it('carrera: exactos (6), semiaciertos (2), vuelta rápida (1) y Mazepin (3)', () => {
@@ -447,5 +449,144 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     const heat = computeHeatmapData(bets, 'all');
     expect(heat.pilots).toEqual(['LUI', 'MRM']);
     expect(heat.drivers.length).toBeGreaterThan(0);
+  });
+
+  it('computeGlobalRanking: deduplica usuarios en múltiples ligas y conserva siempre su mejor resultado', () => {
+    const docs: GlobalLeagueStandingDoc[] = [
+      {
+        docId: '2026__liga-a',
+        year: 2026,
+        leagueId: 'liga-a',
+        leagueName: 'Liga Privada A',
+        visibility: 'private',
+        updatedAt: '2026-06-01T00:00:00Z',
+        rows: [
+          {
+            rank: 1,
+            uid: 'uid_eva',
+            pilotCode: 'EVA',
+            total: 120,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            tbPlenos: 0,
+            tbWinsRace: 1,
+            tbWinsQuali: 0,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 1,
+            tbVr: 0,
+          },
+          {
+            rank: 2,
+            uid: 'uid_mmm',
+            pilotCode: 'MMM',
+            total: 150,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            tbPlenos: 1,
+            tbWinsRace: 2,
+            tbWinsQuali: 1,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 1,
+            tbVr: 1,
+          },
+        ],
+      },
+      {
+        docId: '2026__liga-b',
+        year: 2026,
+        leagueId: 'liga-b',
+        leagueName: 'Liga Pública Mundial',
+        visibility: 'public',
+        updatedAt: '2026-06-01T00:00:00Z',
+        rows: [
+          {
+            rank: 1,
+            uid: 'uid_eva',
+            pilotCode: 'EVA',
+            total: 185,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            tbPlenos: 2,
+            tbWinsRace: 3,
+            tbWinsQuali: 1,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 2,
+            tbVr: 1,
+          },
+          {
+            rank: 2,
+            uid: 'uid_mmm',
+            pilotCode: 'MMM',
+            total: 150,
+            gapToLeader: 35,
+            gapToAhead: 35,
+            tbPlenos: 2, // misma puntuación que en Liga A pero más plenos -> debe ganar Liga B!
+            tbWinsRace: 1,
+            tbWinsQuali: 0,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 0,
+            tbVr: 0,
+          },
+          {
+            rank: 3,
+            uid: 'uid_ros',
+            pilotCode: 'ROS',
+            total: 185,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            tbPlenos: 2,
+            tbWinsRace: 3,
+            tbWinsQuali: 1,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 2,
+            tbVr: 1,
+          },
+        ],
+      },
+    ];
+
+    const globalRank = computeGlobalRanking(docs);
+    expect(globalRank).toHaveLength(3);
+    // EVA and ROS tie completely at 185 -> ex-aequo #1
+    expect(globalRank.map((r) => [r.pilotCode, r.rank, r.total, r.bestLeagueId, r.leaguesCount])).toEqual([
+      ['EVA', 1, 185, 'liga-b', 2],
+      ['ROS', 1, 185, 'liga-b', 1],
+      ['MMM', 3, 150, 'liga-b', 2],
+    ]);
+    expect(globalRank[2].tbPlenos).toBe(2);
+    expect(globalRank[2].gapToLeader).toBe(35);
+  });
+
+  it('i18n: todas las claves tienen traducción en castellano, catalán y extremeño con mismos placeholders', () => {
+    const keys = Object.keys(DEFAULT_TRANSLATIONS).filter((k) => k !== '_config');
+    expect(keys.length).toBeGreaterThan(150);
+
+    for (const key of keys) {
+      const entry = DEFAULT_TRANSLATIONS[key] as Record<string, string>;
+      expect(entry.es?.trim().length, `missing es for ${key}`).toBeGreaterThan(0);
+      expect(entry.ca?.trim().length, `missing ca for ${key}`).toBeGreaterThan(0);
+      expect(entry.ext?.trim().length, `missing ext for ${key}`).toBeGreaterThan(0);
+
+      const placeholders = (s: string) =>
+        Array.from(s.matchAll(/\{[a-zA-Z0-9_]+\}/g), (m) => m[0]).sort();
+      expect(placeholders(entry.ca), `placeholder mismatch in ca for ${key}`).toEqual(
+        placeholders(entry.es)
+      );
+      expect(placeholders(entry.ext), `placeholder mismatch in ext for ${key}`).toEqual(
+        placeholders(entry.es)
+      );
+    }
+
+    expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ca', { year: 2028 })).toBe(
+      'Classificació Global · 2028'
+    );
+    expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ext', { year: 2028 })).toBe(
+      'Clasificación Global · 2028'
+    );
   });
 });

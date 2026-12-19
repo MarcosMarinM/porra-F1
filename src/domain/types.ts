@@ -57,6 +57,7 @@ export interface SeasonData {
   results: Record<string, SessionResult>; // keyed by sessionId (`${gp}|${sesion}`)
   overrides: Record<string, ResultOverride>; // keyed by `${gp}|${sesion}`
   updatedAt?: string;
+  isFallback?: boolean; // true when Firestore does not yet have a synced doc for this year
 }
 
 export interface UserProfile {
@@ -174,6 +175,23 @@ export interface RankingRow {
   tbMaz: number;
   tbVr: number;
   rankDelta?: number; // vs previous GP (+2 means gained 2 places)
+}
+
+export interface GlobalLeagueStandingDoc {
+  docId: string; // `${year}__${leagueId}`
+  year: number;
+  leagueId: string;
+  leagueName: string;
+  visibility: LeagueVisibility;
+  rows: RankingRow[];
+  updatedAt: string;
+}
+
+export interface GlobalRankingRow extends RankingRow {
+  bestLeagueId: string;
+  bestLeagueName: string;
+  bestLeagueVisibility: LeagueVisibility;
+  leaguesCount: number;
 }
 
 export interface SimilarityConflict {

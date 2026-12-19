@@ -261,6 +261,105 @@ export async function syncSeasonFromOpenF1Browser(
 }
 
 /**
+ * Lightweight browser auto-loader for future seasons (e.g., 2028+) not yet stored in Firestore.
+ * Fetches only /meetings, /sessions, and optionally recent /drivers (2-3 fast CORS calls).
+ * Returns null if OpenF1 has not published that year's calendar yet.
+ */
+export async function fetchSeasonScheduleFromOpenF1(
+  year: number,
+  fallbackDrivers: DriverInfo[] = FALLBACK_DRIVERS_2026
+): Promise<SeasonData | null> {
+  try {
+    const [meetings, rawSessions] = await Promise.all([
+      fetchJson<OpenF1Meeting>('/meetings', { year }),
+      fetchJson<OpenF1Session>('/sessions', { year }),
+    ]);
+
+    if (!rawSessions.length) return null;
+
+    const meetingByKey = new Map(meetings.map((m) => [m.meeting_key, m]));
+    const sessions: CalendarSession[] = [];
+    const calendar: string[] = [];
+
+    const sortedRaw = [...rawSessions].sort((a, b) =>
+      String(a.date_start).localeCompare(String(b.date_start))
+    );
+
+    for (const s of sortedRaw) {
+      const m = meetingByKey.get(s.meeting_key);
+      if (!m || m.is_cancelled) continue;
+      if (/testing/i.test(m.meeting_name)) continue;
+
+      if (!calendar.includes(m.meeting_name)) {
+        calendar.push(m.meeting_name);
+      }
+
+      const sesion = mapApiSessionName(s.session_name);
+      if (!sesion) continue;
+
+      sessions.push({
+        id: makeSessionDocId(year, m.meeting_name, sesion),
+        year,
+        gp: m.meeting_name,
+        gpSlug: slugify(m.meeting_name),
+        sesion,
+        sessionKey: s.session_key,
+        meetingKey: s.meeting_key,
+        dateStartUtc: s.date_start,
+        dateEndUtc: s.date_end,
+        lockAtUtc: s.date_start,
+        circuitShortName: m.circuit_short_name,
+        countryName: m.country_name,
+        countryCode: m.country_code,
+      });
+    }
+
+    if (sessions.length === 0) return null;
+
+    const driverMap = new Map<string, DriverInfo>();
+    const now = Date.now();
+    const ended = sessions.filter((s) => Date.parse(s.dateEndUtc) <= now);
+    const sampleSession = (ended.length > 0 ? ended[ended.length - 1] : sessions[0])?.sessionKey;
+    if (sampleSession) {
+      try {
+        const drvs = await fetchJson<OpenF1Driver>('/drivers', { session_key: sampleSession });
+        for (const d of drvs) {
+          if (!d.name_acronym) continue;
+          driverMap.set(d.name_acronym, {
+            acronym: d.name_acronym,
+            fullName: d.full_name || d.broadcast_name || d.name_acronym,
+            number: d.driver_number ?? 0,
+            teamName: d.team_name || 'F1 Team',
+            teamColour: d.team_colour ? `#${d.team_colour.replace(/^#/, '')}` : '#E10600',
+            headshotUrl: d.headshot_url,
+          });
+        }
+      } catch {
+        // OpenF1 has no drivers yet for this future year -> fall back to previous known roster
+      }
+    }
+
+    const drivers =
+      driverMap.size > 0
+        ? Array.from(driverMap.values()).sort((a, b) => a.acronym.localeCompare(b.acronym))
+        : fallbackDrivers;
+
+    return {
+      year,
+      calendar,
+      sessions,
+      drivers,
+      results: {},
+      overrides: {},
+      updatedAt: new Date().toISOString(),
+      isFallback: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Fetches a single ended session's official result directly from OpenF1 (CORS-enabled!)
  * right after the chequered flag, so players get instant points without waiting for cron.
  */
