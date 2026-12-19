@@ -398,6 +398,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   /* --- STANDINGS & BREAKDOWN --- */
   world_title: { es: 'Mundial', ca: 'Mundial', ext: 'Mundial', en: 'Championship' },
   analysis_title: { es: 'Análisis GP', ca: 'Anàlisi GP', ext: 'Análisis GP', en: 'GP breakdown' },
+  gp_total_label: { es: 'Total GP', ca: 'Total GP', ext: 'Total GP', en: 'GP total' },
   analysis_capture_prefix: { es: 'ANÁLISIS', ca: 'ANÀLISI', ext: 'ANÁLISIS', en: 'BREAKDOWN' },
   select_gp: { es: 'Seleccionar gran premio', ca: 'Seleccionar gran premi', ext: 'Selecional gran premiu', en: 'Select Grand Prix' },
   scope_me: { es: 'Solo yo', ca: 'Només jo', ext: 'Solu yo', en: 'Just me' },
