@@ -1,150 +1,148 @@
-# Guía Paso a Paso: Puesta en Marcha en Firebase (100 % Tier Gratuito Spark · 0 €)
+# Firebase Setup Guide (Free Spark Plan)
 
-Todo el código de la nueva plataforma ya está implementado en la rama `feat/firebase-v2` (tu app original de R Shiny sigue intacta en `main` y archivada en `legacy-shiny/`).
-
-Esta arquitectura está diseñada para funcionar **100 % en el Plan Spark gratuito de Firebase (sin tarjeta bancaria)** — prescindiendo de Cloud Functions gracias a *Firestore Security Rules* + *GitHub Actions* gratuito.
+This guide explains how to deploy your own instance of the application on the **Firebase Spark plan (free tier, no billing card required)**. Because Cloud Functions are not available on Spark, server-side rules and scheduled synchronisation are handled by **Firestore Security Rules** and **GitHub Actions**.
 
 ---
 
-## Paso 1 — Crear el proyecto en Firebase Console (Plan Spark)
+## Step 1 — Create a Firebase project (Spark plan)
 
-1. Entra en [Firebase Console](https://console.firebase.google.com/) iniciando sesión con el correo asociado al proyecto.
-2. Pulsa **«Crear un proyecto de Firebase»** (o *Add project*).
-3. Ponle un nombre (por ejemplo: `porra-f1-surrealist`).
-4. En el paso de Google Analytics puedes **desactivarlo** (no hace falta y simplifica el proyecto).
-5. Pulsa **Crear proyecto** y espera unos segundos.
-6. Verifica en la esquina inferior izquierda que pone **Spark (Gratis)**. **No hace falta pasar a Blaze ni añadir tarjeta.**
+1. Open the [Firebase Console](https://console.firebase.google.com/) and sign in with your Google account.
+2. Select **Create a project** (or **Add project**) and choose a project name.
+3. Disable Google Analytics if you do not need it, then select **Create project**.
+4. Confirm in the bottom-left corner that the project is on the **Spark (free)** plan. Upgrading to Blaze is not required.
 
 ---
 
-## Paso 2 — Activar Login con Google (Firebase Authentication)
+## Step 2 — Enable Google Sign-In (Firebase Authentication)
 
-1. En el menú izquierdo ve a **Compilación (Build) → Authentication**.
-2. Pulsa **Comenzar (Get started)**.
-3. En la pestaña **Método de inicio de sesión (Sign-in method)**, haz clic en **Google**.
-4. Activa el interruptor **Habilitar**.
-5. Selecciona tu correo en *Correo electrónico de asistencia del proyecto* y pulsa **Guardar**.
-6. Ve a la pestaña **Configuración (Settings) → Dominios autorizados** y comprueba que figuran `localhost`, `<tu-project-id>.web.app` y `<tu-project-id>.firebaseapp.com` (suelen añadirse solos).
+1. In the left navigation menu, go to **Build → Authentication** and select **Get started**.
+2. Under **Sign-in method**, select **Google** and toggle **Enable**.
+3. Pick a project support email address and select **Save**.
+4. Under **Settings → Authorised domains**, verify that `localhost`, `<your-project-id>.web.app`, and `<your-project-id>.firebaseapp.com` (plus any custom Hosting site or domain you configure) are listed.
 
 ---
 
-## Paso 3 — Crear la base de datos Cloud Firestore
+## Step 3 — Create the Cloud Firestore database
 
-1. En el menú izquierdo ve a **Compilación (Build) → Firestore Database**.
-2. Pulsa **Crear base de datos**.
-3. **Ubicación:** elige **`europe-southwest1` (Madrid)** o **`eur3` (europe-west)** para latencia mínima en España.
-4. En reglas de seguridad selecciona **Comenzar en modo de producción** y pulsa **Crear**. *(En el Paso 6 subiremos nuestras reglas personalizadas de `firestore.rules`.)*
+1. Go to **Build → Firestore Database** and select **Create database**.
+2. **Location:** choose the region closest to your players (for example `europe-southwest1` or `eur3`).
+3. Start in **production mode** and create the database. Custom rules from [`firestore.rules`](./firestore.rules) will be deployed in Step 6.
 
 ---
 
-## Paso 4 — Registrar la App Web y crear tu `.env`
+## Step 4 — Register the web app and create `.env`
 
-1. En el menú izquierdo pulsa el icono de engranaje **⚙ → Configuración del proyecto (Project settings)**.
-2. Baja hasta **Tus apps** y pulsa el icono **`</>` (Web)**.
-3. Pon el apodo `porra-f1-web` (puedes marcar también **Configurar Firebase Hosting**) y pulsa **Registrar app**.
-4. Firebase te mostrará un bloque `firebaseConfig`. Crea un archivo llamado `.env` en la raíz de `/Users/marcosmarinm/Documents/porra-f1/` copiando `.env.example` y rellenando tus valores:
+1. Go to **Project settings** (gear icon) → **Your apps** → select the **Web (`</>`)** icon.
+2. Register the app (for example `porra-f1-web`) and copy the values from the `firebaseConfig` snippet.
+3. Copy `.env.example` to `.env` in the repository root and fill in your credentials:
 
 ```env
 VITE_FIREBASE_API_KEY="AIzaSy..."
-VITE_FIREBASE_AUTH_DOMAIN="tu-project-id.firebaseapp.com"
-VITE_FIREBASE_PROJECT_ID="tu-project-id"
-VITE_FIREBASE_STORAGE_BUCKET="tu-project-id.firebasestorage.app"
+VITE_FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
+VITE_FIREBASE_PROJECT_ID="your-project-id"
+VITE_FIREBASE_STORAGE_BUCKET="your-project-id.firebasestorage.app"
 VITE_FIREBASE_MESSAGING_SENDER_ID="1234567890"
 VITE_FIREBASE_APP_ID="1:1234567890:web:abcdef..."
 
-# Tu correo de Google (te habilita la pestaña Dirección FIA / Super-Admin)
-VITE_SUPER_ADMIN_EMAILS="tu-correo-del-proyecto@gmail.com"
-VITE_DEFAULT_YEAR="2026"
+# Comma-separated Google emails granted Super-Admin (Race Control) access
+VITE_SUPER_ADMIN_EMAILS="you@gmail.com"
 ```
 
-> **Seguridad:** `.env` está en `.gitignore`. Nunca se subirá a GitHub.
+> **Note:** The active season defaults automatically to the current real calendar year (`new Date().getFullYear()`), so no hardcoded year environment variable is required. `.env` is listed in `.gitignore` and must never be committed.
 
 ---
 
-## Paso 5 — Descargar la clave privada de Service Account (solo para sync/scripts)
+## Step 5 — Download a Service Account key (for sync scripts & GitHub Actions)
 
-1. En **Configuración del proyecto → pestaña Cuentas de servicio (Service accounts)**.
-2. En **SDK de Admin de Firebase**, pulsa **Generar nueva clave privada → Generar clave**.
-3. Guarda el JSON descargado en la raíz del repositorio con el nombre exacto:
-   `firebase-service-account.json`
-   *(También está en `.gitignore` y nunca se subirá a GitHub).*
+1. Go to **Project settings → Service accounts**.
+2. Under **Firebase Admin SDK**, select **Generate new private key → Generate key**.
+3. Save the downloaded JSON file in the repository root as `firebase-service-account.json` (already excluded by `.gitignore`).
 
 ---
 
-## Paso 6 — Desplegar Reglas, Sincronizar OpenF1 y Publicar la Web
+## Step 6 — Deploy rules, sync OpenF1, and publish Hosting
 
-Abre una terminal en la raíz del proyecto (`/Users/marcosmarinm/Documents/porra-f1`) y ejecuta:
+From the repository root, run:
 
-### 6.1 Conectar Firebase CLI con tu proyecto
+### 6.1 Configure Firebase CLI
 ```bash
 cp .firebaserc.example .firebaserc
-# Edita .firebaserc y sustituye TU-PROJECT-ID-DE-FIREBASE por tu Project ID real
+# Edit .firebaserc and replace the placeholder with your real Firebase Project ID
 
 npx firebase-tools login
 ```
 
-### 6.2 Subir las Reglas de Seguridad e Índices de Firestore
-Esto activa en servidor:
-- Validación estricta de códigos de piloto de 3 letras mayúsculas (`/^[A-Z]{3}$/`)
-- Límites de plazas en ligas privadas y acceso infinito en públicas
-- Cierre automático criptográfico en `date_start` (`request.time < sessionLocks[sessionId]`)
-- Aislamiento total de apuestas (nadie puede tocar la porra de otro)
+*(If you use a named Hosting site—such as `porraf1.web.app`—set `"site": "<your-site-id>"` in `firebase.json`.)*
+
+### 6.2 Deploy Firestore Security Rules & indexes
+This activates server-side enforcement for:
+- Globally unique 3-letter uppercase pilot codes (`^[A-ZÑ]{3}$`) reserved atomically in `pilot_codes/{code}`
+- Private league seat caps, unlimited public leagues, and the ≤10-player cap for the 75% anti-copying rule
+- Cryptographic server-clock session locks at OpenF1 `date_start` (`request.time < sessionLocks[sessionId]`)
+- Per-user prediction isolation and public read-only global standings (`global_standings/{year}__{leagueId}`)
 
 ```bash
 npx firebase-tools deploy --only firestore
 ```
 
-### 6.3 Primera sincronización de OpenF1 + alta de tu correo como Super-Admin
+### 6.3 Initial OpenF1 synchronisation & Super-Admin registration
 ```bash
 FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json \
-SUPER_ADMIN_EMAILS="tu-correo-del-proyecto@gmail.com" \
-F1_YEAR=2026 \
+SUPER_ADMIN_EMAILS="you@gmail.com" \
 npm run sync:openf1
 ```
-*(Si ya quieres preparar también la temporada 2027, vuelve a ejecutarlo con `F1_YEAR=2027`.)*
 
-### 6.4 Subir tu `translations.json` privado (sin exponerlo en GitHub)
-Si tienes tu `translations.json` local privado:
+By default, `sync-openf1.mjs` synchronises **the current calendar year and the following year** automatically (and refreshes `global_standings` for all leagues). To backfill historical seasons as well, pass `F1_YEARS="2023,2024,2025,2026,2027"`.
+
+### 6.4 Upload optional private translations
+To override or extend translations privately in Firestore (`config/translations`) without committing private copy to Git:
+
 ```bash
 FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json \
 npm run upload:translations ./translations.json
 ```
-*(También puedes subirlo en cualquier momento desde la propia web en la pestaña **Dirección FIA → Subir translations.json privado**.)*
 
-### 6.5 Compilar y publicar en Firebase Hosting
+*(You can also upload `translations.json` directly from the web app under **Race Control → Private translations**.)*
+
+### 6.5 Build and deploy to Firebase Hosting
 ```bash
 npm run build
 npx firebase-tools deploy --only hosting
 ```
 
-¡Listo! Tu plataforma quedará publicada con HTTPS automático en:
-`https://<tu-project-id>.web.app`
+Your site will be live over HTTPS at `https://<your-site-or-project-id>.web.app`.
 
 ---
 
-## Paso 7 — Migrar tus datos históricos de 2026 desde Google Sheets
+## Step 7 — Optional: import historical predictions from Google Sheets
 
-1. Abre tu Google Sheet actual → **Archivo → Descargar → Valores separados por comas (.csv)**.
-2. Inicia sesión en tu nueva web con Google, crea tu código de 3 letras y crea tu liga (ej. *La Carrera Más Surrealist*).
-3. **Opción visual (1 clic):** entra en la pestaña **Dirección FIA → Importar histórico CSV de Google Sheets** y selecciona el archivo `.csv`.
-4. **Opción terminal:**
+1. Export your spreadsheet as CSV (**File → Download → Comma-separated values (.csv)**).
+2. Sign in to the web app with Google, claim your 3-letter code, and create your league.
+3. Import via the UI (**Race Control → Import Google Sheets CSV**) or from the terminal:
    ```bash
    FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json \
-   LEAGUE_ID="el-id-de-tu-liga" \
+   LEAGUE_ID="your-league-id" \
    F1_YEAR=2026 \
-   npm run migrate:sheets ./tu-sheet-2026.csv
+   npm run migrate:sheets ./predictions.csv
    ```
 
 ---
 
-## Paso 8 — Sincronización Automática Gratuita con GitHub Actions (Opcional pero Muy Recomendado)
+## Step 8 — Automated sync & CI/CD with GitHub Actions
 
-Para que los resultados, horarios `date_start`, fotos de pilotos y clasificaciones se actualicen solos cada fin de semana de GP **sin pagar Cloud Functions**:
+To keep OpenF1 results, session locks, and global standings synchronised automatically throughout race weekends—and optionally deploy to Firebase Hosting on every push to `main`—add the following repository secrets under **GitHub → Settings → Secrets and variables → Actions → New repository secret** *(paste raw values without surrounding quotation marks)*:
 
-1. En GitHub ve a `MarcosMarinM/porra-F1` → **Settings → Secrets and variables → Actions → New repository secret**.
-2. Añade estos secretos:
-   - `FIREBASE_SERVICE_ACCOUNT_JSON`: pega el contenido completo de `firebase-service-account.json`.
-   - `SUPER_ADMIN_EMAILS`: tu correo de Google.
-   - *(Opcional, para lecturas durante sesión en directo)* `OPENF1_USERNAME` y `OPENF1_PASSWORD`.
-   - *(Opcional, para autodespliegue de la web al hacer push)* `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`.
-3. En la pestaña **Actions** de GitHub verás el workflow **«Sync OpenF1 to Firestore»**, que se ejecuta automáticamente viernes/sábado/domingo y también puedes lanzar a mano con el botón **Run workflow**.
+### Required for scheduled OpenF1 synchronisation ([`sync-openf1.yml`](./.github/workflows/sync-openf1.yml))
+- `FIREBASE_SERVICE_ACCOUNT_JSON` — the full JSON content of your Service Account key (`{ ... }`)
+- `SUPER_ADMIN_EMAILS` — comma-separated list of Super-Admin Google emails
+- *(Optional)* `OPENF1_USERNAME` and `OPENF1_PASSWORD` — only needed if you use an authenticated OpenF1 account
+
+### Optional for automatic Hosting deployment on push to `main` ([`deploy-hosting.yml`](./.github/workflows/deploy-hosting.yml))
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+
+*(The deploy workflow automatically reuses `SUPER_ADMIN_EMAILS` as `VITE_SUPER_ADMIN_EMAILS` during the Vite build. Note that GitHub pauses scheduled workflows after 60 days without commits; re-enable them from the **Actions** tab before a new season starts if needed.)*
