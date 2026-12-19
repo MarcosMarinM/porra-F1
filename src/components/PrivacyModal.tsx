@@ -43,7 +43,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ t, onClose }) => {
       onClick={onClose}
     >
       <div
-        className="f1-panel max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden border-t-2 border-t-[#e10600]"
+        className="f1-panel max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">

@@ -106,7 +106,7 @@ const DeleteLeagueModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="f1-panel max-w-md w-full overflow-hidden border-t-2 border-t-[#e10600]">
+      <div className="f1-panel max-w-md w-full overflow-hidden">
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="w-4 h-4 text-[#e10600] shrink-0" />
@@ -128,7 +128,7 @@ const DeleteLeagueModal: React.FC<{
         </div>
 
         <div className="p-6 space-y-5">
-          <div className="px-3.5 py-3 rounded-md bg-red-500/10 border-l-2 border-red-500 text-xs text-red-100 leading-relaxed">
+          <div className="px-3.5 py-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-100 leading-relaxed">
             {t('delete_modal_warning', {
               name: league.name,
               count: league.memberCount,
@@ -409,10 +409,10 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-md text-sm border-l-2 ${
+          className={`px-4 py-3 rounded-md text-sm border ${
             feedback.type === 'ok'
-              ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
-              : 'bg-red-500/10 border-red-400 text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+              : 'bg-red-500/10 border-red-500/25 text-red-200'
           }`}
         >
           {feedback.text}
@@ -636,7 +636,6 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                   className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer ${
                     selected ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
                   }`}
-                  style={selected ? { boxShadow: 'inset 3px 0 0 #e10600' } : undefined}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">

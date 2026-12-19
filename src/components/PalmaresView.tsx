@@ -176,7 +176,7 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
     <div className="space-y-8">
       {/* Upcoming Season Open Callout (dynamic for currentYear + 1) */}
       {nextUpcoming && (
-        <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-2 border-l-[#e10600]">
+        <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <Calendar className="w-5 h-5 text-[#e10600] shrink-0 mt-0.5" />
             <div>

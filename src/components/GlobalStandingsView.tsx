@@ -96,7 +96,6 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
                 <div
                   key={row.uid}
                   className={isMe ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}
-                  style={isMe ? { boxShadow: 'inset 2px 0 0 #e10600' } : undefined}
                 >
                   <button
                     type="button"

@@ -478,11 +478,14 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   onClick={() => !isLocked && setActiveSlot(idx)}
                   className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                     isLocked ? 'cursor-default' : 'cursor-pointer'
-                  } ${focused ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'}`}
-                  style={focused ? { boxShadow: 'inset 3px 0 0 #e10600' } : undefined}
+                  } ${focused ? 'bg-white/[0.06]' : 'hover:bg-white/[0.02]'}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-8 font-mono-f1 text-xs font-bold text-zinc-400">
+                    <span
+                      className={`w-8 font-mono-f1 text-xs font-bold ${
+                        focused ? 'text-[#e10600]' : 'text-zinc-400'
+                      }`}
+                    >
                       P{idx + 1}
                     </span>
                     {drv ? (
@@ -546,12 +549,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   onClick={() => !isLocked && setActiveSlot(5)}
                   className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                     isLocked ? 'cursor-default' : 'cursor-pointer'
-                  } ${activeSlot === 5 && !isLocked ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'}`}
-                  style={
-                    activeSlot === 5 && !isLocked
-                      ? { boxShadow: 'inset 3px 0 0 #bf00ff' }
-                      : undefined
-                  }
+                  } ${activeSlot === 5 && !isLocked ? 'bg-white/[0.06]' : 'hover:bg-white/[0.02]'}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="w-8 font-mono-f1 text-xs font-bold text-fuchsia-400">
@@ -595,12 +593,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   onClick={() => !isLocked && setActiveSlot(6)}
                   className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                     isLocked ? 'cursor-default' : 'cursor-pointer'
-                  } ${activeSlot === 6 && !isLocked ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'}`}
-                  style={
-                    activeSlot === 6 && !isLocked
-                      ? { boxShadow: 'inset 3px 0 0 #f5c518' }
-                      : undefined
-                  }
+                  } ${activeSlot === 6 && !isLocked ? 'bg-white/[0.06]' : 'hover:bg-white/[0.02]'}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="w-8 font-mono-f1 text-xs font-bold text-amber-400">
@@ -684,10 +677,10 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
 
             {toast && (
               <div
-                className={`px-3 py-2 rounded-md text-xs border-l-2 ${
+                className={`px-3 py-2 rounded-md text-xs border ${
                   toast.type === 'ok'
-                    ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
-                    : 'bg-red-500/10 border-red-400 text-red-200'
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+                    : 'bg-red-500/10 border-red-500/25 text-red-200'
                 }`}
               >
                 {toast.text}
@@ -735,7 +728,6 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                             ? 'bg-white/[0.08] border-white/25 text-white'
                             : 'bg-transparent border-white/[0.08] text-zinc-500 hover:text-zinc-300'
                         }`}
-                        style={checked ? { borderLeftWidth: '3px', borderLeftColor: '#e10600' } : undefined}
                       >
                         {checked && <Check className="w-3 h-3 text-[#e10600]" />}
                         <span className="truncate max-w-[160px]">{l.name}</span>

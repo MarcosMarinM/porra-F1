@@ -179,10 +179,10 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
     <div className="space-y-6 max-w-4xl">
       {statusMsg && (
         <div
-          className={`px-4 py-3 rounded-md text-sm border-l-2 ${
+          className={`px-4 py-3 rounded-md text-sm border ${
             statusMsg.type === 'ok'
-              ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
-              : 'bg-red-500/10 border-red-400 text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+              : 'bg-red-500/10 border-red-500/25 text-red-200'
           }`}
         >
           {statusMsg.text}

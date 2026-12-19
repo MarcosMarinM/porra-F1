@@ -521,19 +521,19 @@ export default function App() {
 
           <div className="p-7 space-y-3.5">
             {!isFirebaseConfigured && (
-              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-amber-400 text-xs text-zinc-300">
+              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border border-amber-400/25 text-xs text-zinc-300">
                 {t('demo_mode_notice')}
               </div>
             )}
 
             {pendingJoinCode && (
-              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-emerald-400 text-xs text-zinc-200">
+              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border border-emerald-400/25 text-xs text-zinc-200">
                 {t('invite_detected', { code: pendingJoinCode })}
               </div>
             )}
 
             {bannerMsg && (
-              <div className="px-3.5 py-2.5 rounded-md bg-red-500/10 border-l-2 border-red-400 text-xs text-red-200">
+              <div className="px-3.5 py-2.5 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-200">
                 {bannerMsg}
               </div>
             )}
@@ -792,7 +792,7 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-5">
         {bannerMsg && (
-          <div className="px-4 py-3 rounded-md bg-[#e10600]/15 border-l-2 border-[#e10600] text-sm text-white flex items-center justify-between gap-2">
+          <div className="px-4 py-3 rounded-md bg-[#e10600]/12 border border-[#e10600]/30 text-sm text-white flex items-center justify-between gap-2">
             <span>{bannerMsg}</span>
             <button
               type="button"

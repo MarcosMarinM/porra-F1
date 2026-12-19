@@ -28,7 +28,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
 
       return (
         <div className="min-h-screen bg-[#0a0a0d] text-zinc-100 flex items-center justify-center p-6">
-          <div className="f1-panel max-w-md w-full p-6 space-y-4 border-t-2 border-t-[#e10600]">
+          <div className="f1-panel max-w-md w-full p-6 space-y-4">
             <div className="text-xs font-bold uppercase tracking-[0.18em] text-[#e10600]">
               {tr('error_red_flag')}
             </div>

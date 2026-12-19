@@ -214,7 +214,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
 
           {error && (
-            <div className="px-3.5 py-2.5 rounded-md bg-red-500/10 border-l-2 border-red-400 text-red-200 text-xs">
+            <div className="px-3.5 py-2.5 rounded-md bg-red-500/10 border border-red-500/25 text-red-200 text-xs">
               {error}
             </div>
           )}
