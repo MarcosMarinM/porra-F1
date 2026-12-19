@@ -20,14 +20,14 @@ export const DriverBadge: React.FC<DriverBadgeProps> = ({
   const code = (acronym || '-').toUpperCase();
   const teamColor = driversMap?.[code]?.teamColour ?? TEAM_COLOURS_2026[code] ?? '#52525b';
 
-  const ringClass =
+  const stateClass =
     hitState === 'exact'
-      ? 'ring-1 ring-emerald-400/80 bg-emerald-500/15 text-emerald-200'
+      ? 'bg-emerald-500/12 text-emerald-200 border-emerald-500/35'
       : hitState === 'partial'
-        ? 'ring-1 ring-amber-400/75 bg-amber-500/15 text-amber-200'
+        ? 'bg-amber-500/12 text-amber-200 border-amber-500/35'
         : hitState === 'miss'
-          ? 'bg-zinc-900/80 text-zinc-400 opacity-75'
-          : 'bg-zinc-900/95 text-zinc-100';
+          ? 'bg-white/[0.02] text-zinc-500 border-white/[0.06]'
+          : 'bg-[#18181f] text-zinc-100 border-white/[0.08]';
 
   const variantAccent =
     variant === 'vr'
@@ -37,23 +37,23 @@ export const DriverBadge: React.FC<DriverBadgeProps> = ({
         : '';
 
   const sizeClass =
-    size === 'sm' ? 'px-1.5 py-0.5 text-[11px] gap-1' : 'px-2 py-1 text-xs gap-1.5';
+    size === 'sm' ? 'px-1.5 py-0.5 text-[11px] gap-1' : 'px-2 py-0.5 text-xs gap-1.5';
 
   return (
     <span
-      className={`inline-flex items-center rounded font-mono-f1 font-bold tracking-wider border border-white/10 ${ringClass} ${variantAccent} ${sizeClass}`}
+      className={`inline-flex items-center rounded-[4px] font-mono-f1 font-bold tracking-wider border ${stateClass} ${variantAccent} ${sizeClass}`}
       style={{ borderLeftWidth: '3px', borderLeftColor: teamColor }}
       title={driversMap?.[code]?.fullName ?? code}
     >
       <span>{code}</span>
-      {hitState === 'exact' && <span className="text-[9px] text-emerald-400">●</span>}
-      {hitState === 'partial' && <span className="text-[9px] text-amber-400">◐</span>}
+      {hitState === 'exact' && <span className="text-[8px] text-emerald-400">●</span>}
+      {hitState === 'partial' && <span className="text-[8px] text-amber-400">◐</span>}
     </span>
   );
 };
 
 interface PilotCodeBadgeProps {
-  code: string;
+  code?: string | null;
   accentColor?: string;
   photoURL?: string | null;
   highlight?: boolean;
@@ -71,23 +71,21 @@ export const PilotCodeBadge: React.FC<PilotCodeBadgeProps> = ({
     size === 'sm'
       ? 'px-2 py-0.5 text-xs'
       : size === 'lg'
-        ? 'px-3 py-1.5 text-base'
-        : 'px-2.5 py-1 text-sm';
+        ? 'px-3 py-1 text-base'
+        : 'px-2.5 py-0.5 text-sm';
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-md font-mono-f1 font-extrabold tracking-[0.14em] uppercase border transition-colors ${
-        highlight
-          ? 'bg-[#e10600]/20 border-[#e10600]/60 text-white'
-          : 'bg-zinc-900/90 border-white/10 text-zinc-100'
+      className={`inline-flex items-center gap-1.5 rounded-[4px] font-mono-f1 font-bold tracking-[0.14em] uppercase ${
+        highlight ? 'bg-white/[0.08] text-white' : 'bg-white/[0.04] text-zinc-100'
       } ${sz}`}
-      style={{ borderLeftWidth: '4px', borderLeftColor: accentColor }}
+      style={{ borderLeft: `3px solid ${accentColor}` }}
     >
       {photoURL ? (
         <img
           src={photoURL}
-          alt={code}
-          className="h-4 w-4 rounded-full object-cover ring-1 ring-white/20"
+          alt={code || ''}
+          className="h-3.5 w-3.5 rounded-full object-cover"
           referrerPolicy="no-referrer"
         />
       ) : null}

@@ -362,47 +362,44 @@ export default function App() {
   // --- LANDING / LOGIN GATE (if not signed in and not in guest mode) ---
   if (authLoaded && !authUser && !guestMode) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden">
-        <div className="f1-card rounded-3xl max-w-lg w-full overflow-hidden border border-white/10">
-          <div className="f1-stripes p-8 text-center border-b-2 border-[#e10600]">
-            <div className="flex items-center justify-center gap-3 mb-3">
+      <div className="min-h-screen flex flex-col items-center justify-center p-4 border-t-2 border-[#e10600]">
+        <div className="f1-panel max-w-md w-full overflow-hidden">
+          <div className="p-8 pb-6 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between mb-5">
               <img
                 src="https://upload.wikimedia.org/wikipedia/commons/3/33/F1.svg"
                 alt="F1"
-                className="h-8"
+                className="h-6"
               />
-              <span className="font-mono-f1 text-xs font-extrabold tracking-[0.25em] text-[#e10600] uppercase">
-                Season {year}
+              <span className="font-mono-f1 text-xs font-semibold text-zinc-500">
+                TEMPORADA {year}
               </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+            <h1 className="text-2xl font-bold tracking-tight text-white">
               {t('app_title')}
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-2">
-              Porra de Fórmula 1 · Ligas públicas y privadas · Parque Cerrado · Telemetría en vivo
+            <p className="text-sm text-zinc-400 mt-1.5">
+              Porra de Fórmula 1 con ligas públicas y privadas, Parque Cerrado y puntuación oficial
+              de OpenF1.
             </p>
           </div>
 
-          <div className="p-7 space-y-4">
+          <div className="p-7 space-y-3.5">
             {!isFirebaseConfigured && (
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-100">
-                <strong className="text-amber-300">Modo Demo Interactivo activo:</strong> aún no
-                has añadido tu <code className="font-mono-f1">.env</code> de Firebase. Puedes probar
-                toda la plataforma ahora mismo y luego conectarla a tu proyecto Firebase Spark en 3
-                minutos.
+              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-amber-400 text-xs text-zinc-300">
+                Modo Demo Local activo (sin `.env` de Firebase).
               </div>
             )}
 
             {pendingJoinCode && (
-              <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-100 text-center">
-                🏁 Tienes una invitación a la liga{' '}
-                <strong className="font-mono-f1 text-white">{pendingJoinCode}</strong>. Inicia
-                sesión con Google para unirte.
+              <div className="px-3.5 py-2.5 rounded-md bg-white/[0.04] border-l-2 border-emerald-400 text-xs text-zinc-200">
+                Invitación detectada: <strong className="font-mono-f1">{pendingJoinCode}</strong>.
+                Inicia sesión con Google para unirte.
               </div>
             )}
 
             {bannerMsg && (
-              <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/45 text-xs text-red-100">
+              <div className="px-3.5 py-2.5 rounded-md bg-red-500/10 border-l-2 border-red-400 text-xs text-red-200">
                 {bannerMsg}
               </div>
             )}
@@ -410,9 +407,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleGoogleLogin(false)}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#e10600] hover:bg-[#ff190f] text-white font-black uppercase tracking-wider text-sm flex items-center justify-center gap-2.5 shadow-[0_12px_30px_-10px_rgba(225,6,0,0.8)] transition-all cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <LogIn className="w-5 h-5" />
+              <LogIn className="w-4 h-4" />
               <span>{t('login_google')}</span>
             </button>
 
@@ -420,37 +417,36 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleGoogleLogin(true)}
-                className="w-full py-3 px-5 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-100 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-md bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <UserPlus className="w-4 h-4 text-[#e10600]" />
-                <span>Simular registro nuevo (elegir código 3 letras)</span>
+                <UserPlus className="w-4 h-4" />
+                <span>Simular registro nuevo (código 3 letras)</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setGuestMode(true)}
-              className="w-full py-3 px-5 rounded-xl bg-black/50 hover:bg-white/5 border border-white/15 text-zinc-300 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-md border border-white/10 hover:border-white/25 text-zinc-300 hover:text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Eye className="w-4 h-4" />
               <span>{t('enter_guest')}</span>
             </button>
 
-            {/* Language switcher */}
-            <div className="pt-3 flex items-center justify-center gap-2">
+            <div className="pt-4 mt-2 border-t border-white/[0.06] flex items-center justify-center gap-2">
               {Object.entries(translations._config.languages).map(([code, meta]) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => handleLangChange(code)}
-                  className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+                  className={`p-1 rounded transition-opacity cursor-pointer ${
                     lang === code
-                      ? 'border-[#e10600] opacity-100 scale-105'
-                      : 'border-transparent opacity-50 hover:opacity-80'
+                      ? 'ring-1 ring-white/40 opacity-100'
+                      : 'opacity-40 hover:opacity-80'
                   }`}
                   title={meta.label}
                 >
-                  <img src={meta.flag} alt={meta.label} className="h-5 w-7 object-cover rounded-sm" />
+                  <img src={meta.flag} alt={meta.label} className="h-4 w-6 object-cover rounded-[2px]" />
                 </button>
               ))}
             </div>
@@ -507,65 +503,55 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Broadcast Header */}
-      <header className="sticky top-0 z-30 bg-[#0a0a0d]/90 backdrop-blur-lg border-b-2 border-[#e10600]">
+      {/* Top Broadcast Header — thin F1 red top stripe, flat dark surface, underline nav */}
+      <header className="sticky top-0 z-30 bg-[#0b0b0e]/95 backdrop-blur-md border-t-2 border-[#e10600] border-b border-white/[0.08]">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             <img
               src="https://upload.wikimedia.org/wikipedia/commons/3/33/F1.svg"
               alt="F1"
-              className="h-6 sm:h-7"
+              className="h-5 sm:h-6"
             />
-            <div>
-              <h1 className="text-base sm:text-lg font-black tracking-wide text-white leading-none">
+            <span className="h-4 w-px bg-white/15 hidden sm:inline-block" />
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-sm sm:text-base font-bold tracking-wide text-white leading-none">
                 {t('app_title')}
               </h1>
-              <div className="flex items-center gap-2 mt-1">
-                {allAccessibleLeagues.length > 0 && (
-                  <select
-                    value={activeLeague?.id ?? ''}
-                    onChange={(e) => setActiveLeagueId(e.target.value)}
-                    className="bg-zinc-900 border border-white/15 rounded-md px-2 py-0.5 text-[11px] font-bold text-zinc-200 outline-none cursor-pointer max-w-[200px]"
-                  >
-                    {allAccessibleLeagues.map((l) => (
-                      <option key={l.id} value={l.id} className="bg-zinc-950">
-                        {l.visibility === 'public' ? '🌍' : '🔒'} {l.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {activeLeague && (
-                  <span
-                    className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      activeLeague.parcFerme
-                        ? 'bg-amber-500/15 text-amber-300'
-                        : 'bg-sky-500/15 text-sky-300'
-                    }`}
-                  >
-                    {activeLeague.parcFerme ? (
-                      <EyeOff className="w-3 h-3" />
-                    ) : (
-                      <Eye className="w-3 h-3" />
-                    )}
-                    {activeLeague.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
-                  </span>
-                )}
-              </div>
+              {allAccessibleLeagues.length > 0 && (
+                <select
+                  value={activeLeague?.id ?? ''}
+                  onChange={(e) => setActiveLeagueId(e.target.value)}
+                  className="bg-[#121217] border border-white/12 rounded-md px-2 py-0.5 text-xs font-medium text-zinc-200 outline-none cursor-pointer max-w-[200px]"
+                >
+                  {allAccessibleLeagues.map((l) => (
+                    <option key={l.id} value={l.id} className="bg-[#121217]">
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {activeLeague && (
+                <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-zinc-500">
+                  {activeLeague.parcFerme ? (
+                    <EyeOff className="w-3 h-3" />
+                  ) : (
+                    <Eye className="w-3 h-3" />
+                  )}
+                  {activeLeague.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Right controls: Languages + User Superlicencia / Login */}
-          <div className="flex items-center gap-2.5">
-            {/* Flags */}
-            <div className="hidden md:flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-white/10">
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-1">
               {Object.entries(translations._config.languages).map(([code, meta]) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => handleLangChange(code)}
-                  className={`p-1 rounded transition-all cursor-pointer ${
-                    lang === code ? 'ring-1 ring-[#e10600] opacity-100' : 'opacity-45 hover:opacity-80'
+                  className={`p-1 rounded transition-opacity cursor-pointer ${
+                    lang === code ? 'opacity-100 ring-1 ring-white/30' : 'opacity-35 hover:opacity-75'
                   }`}
                   title={meta.label}
                 >
@@ -596,7 +582,7 @@ export default function App() {
                     await signOutUser();
                     setGuestMode(false);
                   }}
-                  className="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 transition-colors cursor-pointer"
+                  className="p-1.5 rounded text-zinc-500 hover:text-white transition-colors cursor-pointer"
                   title={t('logout')}
                 >
                   <LogOut className="w-4 h-4" />
@@ -606,7 +592,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleGoogleLogin(false)}
-                className="px-3.5 py-2 rounded-xl bg-[#e10600] hover:bg-[#ff190f] text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>Google</span>
@@ -615,9 +601,9 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation Strip */}
-        <nav className="border-t border-white/5 bg-black/45">
-          <div className="max-w-7xl mx-auto px-3 flex items-center gap-1 overflow-x-auto py-1.5">
+        {/* Clean Underline Navigation Strip */}
+        <nav className="border-t border-white/[0.06]">
+          <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -625,10 +611,10 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`shrink-0 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`shrink-0 px-3 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#e10600] text-white shadow-[0_0_16px_-4px_#e10600]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'border-[#e10600] text-white'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   {tab.icon}

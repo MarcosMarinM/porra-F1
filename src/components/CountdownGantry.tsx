@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Timer } from 'lucide-react';
+import { Lock } from 'lucide-react';
 
 interface CountdownGantryProps {
   lockAtUtc?: string | null;
@@ -36,7 +36,6 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
   const diff = targetMs - now;
   const rem = formatRemaining(diff);
 
-  // Light up 1..5 red gantry lights as deadline approaches (<48h, <24h, <6h, <1h, <15m)
   let litLights = 0;
   if (!rem.locked) {
     const mins = diff / 60000;
@@ -48,6 +47,26 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
   }
 
   const pad = (n: number) => String(n).padStart(2, '0');
+  const timerText = `${rem.days > 0 ? `${rem.days}d ` : ''}${pad(rem.hours)}:${pad(rem.minutes)}:${pad(rem.seconds)}`;
+
+  if (compact) {
+    return (
+      <span className="inline-flex items-center gap-2 font-mono-f1 text-xs font-semibold text-zinc-300">
+        {rem.locked ? (
+          <>
+            <Lock className="w-3.5 h-3.5 text-zinc-500" />
+            <span className="text-zinc-500">CERRADA</span>
+          </>
+        ) : (
+          <>
+            <span className="h-1.5 w-1.5 rounded-full bg-[#e10600]" />
+            <span>{timerText}</span>
+          </>
+        )}
+      </span>
+    );
+  }
+
   const localTimeStr = new Date(targetMs).toLocaleString(undefined, {
     weekday: 'short',
     day: 'numeric',
@@ -56,75 +75,38 @@ export const CountdownGantry: React.FC<CountdownGantryProps> = ({
     minute: '2-digit',
   });
 
-  if (compact) {
-    return (
-      <div
-        className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-mono-f1 font-bold border ${
-          rem.locked
-            ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
-            : 'bg-[#e10600]/15 border-[#e10600]/45 text-red-200'
-        }`}
-      >
-        {rem.locked ? <Lock className="w-3.5 h-3.5" /> : <Timer className="w-3.5 h-3.5 text-[#e10600]" />}
-        {rem.locked
-          ? 'CERRADA'
-          : `${rem.days > 0 ? `${rem.days}d ` : ''}${pad(rem.hours)}:${pad(rem.minutes)}:${pad(rem.seconds)}`}
-      </div>
-    );
-  }
-
   return (
-    <div className="rounded-xl bg-black/55 border border-white/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div>
-        <div className="flex items-center gap-2 mb-1.5">
-          {/* 5-Light F1 Gantry */}
-          <div className="flex items-center gap-1.5 bg-zinc-950 px-2 py-1 rounded-md border border-white/10">
-            {[1, 2, 3, 4, 5].map((n) => {
-              const on = !rem.locked && n <= litLights;
-              return (
-                <span
-                  key={n}
-                  className={`h-2.5 w-2.5 rounded-full transition-all ${
-                    on
-                      ? 'bg-[#e10600] shadow-[0_0_10px_#e10600]'
-                      : rem.locked
-                        ? 'bg-emerald-500/40'
-                        : 'bg-zinc-800'
-                  }`}
-                />
-              );
-            })}
-          </div>
-          <span className="text-[11px] uppercase tracking-widest text-zinc-400 font-bold">
-            {label || (rem.locked ? 'Lights Out · Cierre automático' : 'Cierre automático al inicio oficial')}
-          </span>
+    <div className="pt-3.5 mt-3.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
+        {/* 5-Light F1 Gantry — clean inline indicator */}
+        <div className="flex items-center gap-1">
+          {[1, 2, 3, 4, 5].map((n) => {
+            const on = !rem.locked && n <= litLights;
+            return (
+              <span
+                key={n}
+                className={`h-2 w-2 rounded-full ${
+                  on ? 'bg-[#e10600]' : rem.locked ? 'bg-zinc-600' : 'bg-zinc-800'
+                }`}
+              />
+            );
+          })}
         </div>
-        <p className="text-xs text-zinc-400">
-          Inicio oficial: <span className="text-zinc-200 font-semibold">{localTimeStr}</span>
-        </p>
+        <span className="text-xs text-zinc-400">
+          {label || 'Cierre automático'} ·{' '}
+          <span className="text-zinc-200 font-medium">{localTimeStr}</span>
+        </span>
       </div>
 
       {rem.locked ? (
-        <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-300 font-mono-f1 text-xs font-bold">
-          <Lock className="w-4 h-4 text-[#e10600]" />
+        <span className="inline-flex items-center gap-1.5 text-xs font-mono-f1 font-semibold text-zinc-400">
+          <Lock className="w-3.5 h-3.5 text-[#e10600]" />
           <span>PORRAS CERRADAS</span>
-        </div>
+        </span>
       ) : (
-        <div className="flex items-center gap-1.5 font-mono-f1">
-          {[
-            { v: pad(rem.days), u: 'D' },
-            { v: pad(rem.hours), u: 'H' },
-            { v: pad(rem.minutes), u: 'M' },
-            { v: pad(rem.seconds), u: 'S' },
-          ].map((item, i) => (
-            <React.Fragment key={item.u}>
-              <div className="bg-zinc-900/95 border border-white/10 rounded-lg px-2.5 py-1.5 text-center min-w-[46px]">
-                <div className="text-base font-extrabold text-white leading-none">{item.v}</div>
-                <div className="text-[9px] text-zinc-500 mt-0.5">{item.u}</div>
-              </div>
-              {i < 3 && <span className="text-zinc-600 font-bold">:</span>}
-            </React.Fragment>
-          ))}
+        <div className="font-mono-f1 text-sm font-bold tracking-wider text-white">
+          <span className="text-zinc-500 text-xs font-normal mr-2">CIERRE EN</span>
+          <span>{timerText}</span>
         </div>
       )}
     </div>

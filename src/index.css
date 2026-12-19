@@ -8,50 +8,40 @@
 
   body {
     font-family: var(--font-display);
-    background-color: #0a0a0d;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(225, 6, 0, 0.16), transparent),
-      linear-gradient(180deg, #0a0a0d 0%, #0e0e13 100%);
+    background-color: #0b0b0e;
     min-height: 100vh;
-    color: #f4f4f5;
+    color: #ededf0;
   }
 }
 
 .font-mono-f1 {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Carbon fiber subtle card texture */
-.f1-card {
-  background: linear-gradient(160deg, rgba(24, 24, 32, 0.96), rgba(16, 16, 22, 0.98));
+/* Flat, sharp architectural F1 surface — no heavy shadows, no bubbly gradients */
+.f1-panel {
+  background-color: #121217;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+  border-radius: 8px;
 }
 
-.f1-card-header {
+.f1-panel-header {
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  position: relative;
 }
 
-.f1-card-header::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  width: 68px;
-  height: 2px;
-  background: #e10600;
+/* Clean flat segmented control */
+.f1-segmented {
+  display: inline-flex;
+  background-color: #0b0b0e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 2px;
 }
 
-/* Racing diagonal stripes accent */
-.f1-stripes {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(225, 6, 0, 0.16),
-    rgba(225, 6, 0, 0.16) 8px,
-    transparent 8px,
-    transparent 16px
-  );
+.f1-segmented > button {
+  border-radius: 4px;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 /* Capture mode for clean WhatsApp/Social PNG shares */
@@ -61,8 +51,8 @@
 
 .capture-active {
   padding: 20px !important;
-  border-radius: 16px !important;
-  border: 2px solid #e10600 !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(225, 6, 0, 0.7) !important;
   background: #0e0e13 !important;
 }
 
@@ -74,18 +64,18 @@
   display: none !important;
 }
 
-/* Custom sleek scrollbar */
+/* Minimal scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0a0d;
+  background: #0b0b0e;
 }
 ::-webkit-scrollbar-thumb {
-  background: #272734;
-  border-radius: 9999px;
+  background: #272730;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #e10600;
+  background: #3f3f4e;
 }

@@ -1,14 +1,5 @@
 import React, { useState } from 'react';
-import {
-  CheckCircle2,
-  Database,
-  Download,
-  FileSpreadsheet,
-  Languages,
-  RefreshCw,
-  Shield,
-  Sliders,
-} from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { getGpFlag, makeResultKey, SESSION_VALUES } from '../domain/constants';
 import type {
   League,
@@ -48,7 +39,6 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
   const [syncLog, setSyncLog] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Override editor state
   const [ovGp, setOvGp] = useState(season.calendar[0] ?? '');
   const [ovSes, setOvSes] = useState<SessionType>('Carrera');
   const existingKey = makeResultKey(ovGp, ovSes);
@@ -79,12 +69,12 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       await onSeasonUpdated(updated);
       setStatusMsg({
         type: 'ok',
-        text: `Temporada ${updated.year} sincronizada: ${updated.calendar.length} GPs, ${updated.drivers.length} pilotos, ${Object.keys(updated.results).length} resultados oficiales.`,
+        text: `Temporada ${updated.year} sincronizada: ${updated.calendar.length} GPs, ${updated.drivers.length} pilotos, ${Object.keys(updated.results).length} resultados.`,
       });
     } catch (err: unknown) {
       setStatusMsg({
         type: 'err',
-        text: `Error sincronizando OpenF1: ${(err as Error).message}. (Durante una sesión en directo OpenF1 requiere token vía GitHub Actions).`,
+        text: `Error OpenF1: ${(err as Error).message}`,
       });
     } finally {
       setSyncing(false);
@@ -104,13 +94,13 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
         posiciones: parsedTop5.length >= 5 ? parsedTop5 : undefined,
         vueltaRapida: ovSes === 'Carrera' && ovVr.trim() ? ovVr.trim().toUpperCase() : undefined,
         mazepin: ovSes === 'Carrera' && ovMaz.trim() ? ovMaz.trim().toUpperCase() : undefined,
-        note: ovNote.trim() || 'Override manual Dirección de Carrera',
+        note: ovNote.trim() || 'Override manual',
         updatedAt: new Date().toISOString(),
         updatedBy: user.pilotCode,
       });
       setStatusMsg({
         type: 'ok',
-        text: `Override guardado para ${ovGp} (${ovSes}). Clasificación recalculada al instante.`,
+        text: `Override guardado para ${ovGp} (${ovSes}).`,
       });
     } catch (err: unknown) {
       setStatusMsg({ type: 'err', text: (err as Error).message });
@@ -127,7 +117,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       await onUploadTranslations(parsed);
       setStatusMsg({
         type: 'ok',
-        text: 'Traducciones privadas subidas a Firestore (config/translations) sin exponerlas en GitHub.',
+        text: 'Traducciones privadas guardadas en Firestore (sin exponerlas en GitHub).',
       });
     } catch (err: unknown) {
       setStatusMsg({ type: 'err', text: `JSON inválido: ${(err as Error).message}` });
@@ -143,7 +133,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
       const res = await onImportCsv(text);
       setStatusMsg({
         type: 'ok',
-        text: `Histórico importado en "${league?.name}": ${res.rowsImported} pronósticos en ${res.sessionsImported} sesiones.`,
+        text: `Importados ${res.rowsImported} pronósticos (${res.sessionsImported} sesiones) en "${league?.name}".`,
       });
     } catch (err: unknown) {
       setStatusMsg({ type: 'err', text: (err as Error).message });
@@ -167,158 +157,139 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6 max-w-4xl">
       {statusMsg && (
         <div
-          className={`p-4 rounded-xl text-sm font-semibold border flex items-center gap-2 ${
+          className={`px-4 py-3 rounded-md text-sm border-l-2 ${
             statusMsg.type === 'ok'
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-              : 'bg-red-500/15 border-red-500/40 text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
+              : 'bg-red-500/10 border-red-400 text-red-200'
           }`}
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{statusMsg.text}</span>
+          {statusMsg.text}
         </div>
       )}
 
-      {/* Top Row: OpenF1 Sync & Multi-Season */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="f1-card rounded-2xl p-5 space-y-4">
-          <div className="f1-card-header pb-3 flex items-center justify-between">
-            <h3 className="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#e10600]" />
-              <span>Sincronización OpenF1 & Temporada</span>
-            </h3>
-            <div className="flex items-center gap-1.5">
-              {[2026, 2027].map((yr) => (
-                <button
-                  key={yr}
-                  type="button"
-                  onClick={() => onChangeYear(yr)}
-                  className={`px-3 py-1 rounded-lg font-mono-f1 text-xs font-black border cursor-pointer ${
-                    season.year === yr
-                      ? 'bg-[#e10600] border-[#e10600] text-white'
-                      : 'bg-black/50 border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {yr}
-                </button>
-              ))}
+      {/* Operations list */}
+      <div className="f1-panel divide-y divide-white/[0.06] px-5">
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-white">Temporada activa</div>
+            <div className="text-xs text-zinc-400">
+              Cambia de temporada para consultar archivos históricos o arrancar el nuevo año.
             </div>
           </div>
+          <div className="f1-segmented self-start">
+            {[2026, 2027].map((yr) => (
+              <button
+                key={yr}
+                type="button"
+                onClick={() => onChangeYear(yr)}
+                className={`px-3 py-1 font-mono-f1 text-xs font-semibold cursor-pointer ${
+                  season.year === yr ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+        </div>
 
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Descarga calendario, horarios exactos <span className="font-mono-f1 text-zinc-200">date_start</span>{' '}
-            (bloqueo automático en servidor), fotos de pilotos, colores de escudería y resultados
-            finalizados desde OpenF1, respetando todos tus overrides manuales.
-          </p>
-
-          {syncLog && (
-            <div className="p-2.5 rounded-lg bg-black/60 border border-white/10 font-mono-f1 text-[11px] text-zinc-300">
-              {syncLog}
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-white">Sincronizar con OpenF1</div>
+            <div className="text-xs text-zinc-400">
+              {syncLog ||
+                'Actualiza calendario, horarios de cierre, fotos de pilotos y resultados finalizados.'}
             </div>
-          )}
-
+          </div>
           <button
             type="button"
             disabled={syncing}
             onClick={handleOpenF1Sync}
-            className="w-full py-3 rounded-xl bg-[#e10600] hover:bg-[#ff190f] disabled:opacity-45 text-white font-black uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer"
+            className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1.5 self-start cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'Sincronizando OpenF1...' : `Sincronizar OpenF1 (${season.year})`}</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <span>{syncing ? 'Sincronizando...' : `Sincronizar ${season.year}`}</span>
           </button>
         </div>
 
-        {/* Private Translations & Google Sheets CSV Migration */}
-        <div className="f1-card rounded-2xl p-5 space-y-4">
-          <div className="f1-card-header pb-3">
-            <h3 className="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2">
-              <Database className="w-4 h-4 text-amber-400" />
-              <span>Traducciones Privadas, Migración y Backups</span>
-            </h3>
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-white">Traducciones privadas</div>
+            <div className="text-xs text-zinc-400">
+              Sube tu `translations.json` a Firestore sin exponerlo en el repositorio.
+            </div>
           </div>
+          <label className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer self-start">
+            Subir JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={handleTranslationsFile}
+              className="hidden"
+            />
+          </label>
+        </div>
 
-          <div className="space-y-3">
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-black/50 border border-white/10 hover:border-amber-400/50 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <Languages className="w-5 h-5 text-amber-400 shrink-0" />
-                <div className="text-xs">
-                  <div className="font-bold text-white">Subir translations.json privado</div>
-                  <div className="text-zinc-400">
-                    Se guarda en Firestore sin exponerse jamás en GitHub.
-                  </div>
-                </div>
-              </div>
-              <span className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold text-white shrink-0">
-                Elegir JSON
-              </span>
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={handleTranslationsFile}
-                className="hidden"
-              />
-            </label>
-
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-black/50 border border-white/10 hover:border-emerald-400/50 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-400 shrink-0" />
-                <div className="text-xs">
-                  <div className="font-bold text-white">Importar histórico CSV de Google Sheets</div>
-                  <div className="text-zinc-400">
-                    Vuelca tu hoja 2026 dentro de la liga activa ({league?.name || 'ninguna'}).
-                  </div>
-                </div>
-              </div>
-              <span className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold text-white shrink-0">
-                Importar CSV
-              </span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleCsvFile}
-                disabled={!league}
-                className="hidden"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={handleExportBackup}
-              className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>Descargar Backup Completo (JSON)</span>
-            </button>
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-white">Importar CSV de Google Sheets</div>
+            <div className="text-xs text-zinc-400">
+              Vuelca el histórico de 2026 en la liga activa ({league?.name || 'ninguna'}).
+            </div>
           </div>
+          <label className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer self-start">
+            Elegir CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleCsvFile}
+              disabled={!league}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-white">Copia de seguridad</div>
+            <div className="text-xs text-zinc-400">
+              Exporta liga, resultados y pronósticos completos en JSON.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="px-3.5 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 self-start cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Descargar JSON</span>
+          </button>
         </div>
       </div>
 
-      {/* Override Editor (Adiós a MAZEPIN_OVERRIDES en código R!) */}
-      <form onSubmit={handleApplyOverride} className="f1-card rounded-2xl p-5 space-y-4">
-        <div className="f1-card-header pb-3">
-          <h3 className="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[#e10600]" />
-            <span>Comisarios FIA · Overrides de Mazepin, Vuelta Rápida y Sanciones</span>
+      {/* Overrides Form */}
+      <form onSubmit={handleApplyOverride} className="f1-panel p-5 space-y-4">
+        <div className="pb-3 border-b border-white/[0.07]">
+          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
+            Overrides manuales (Mazepin, Vuelta Rápida y sanciones FIA)
           </h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-              Gran Premio
-            </label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">Gran Premio</label>
             <select
               value={ovGp}
               onChange={(e) => {
                 setOvGp(e.target.value);
                 loadSelectedResultIntoForm(e.target.value, ovSes);
               }}
-              className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-sm text-white outline-none"
+              className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 text-sm text-white outline-none"
             >
               {season.calendar.map((g) => (
-                <option key={g} value={g} className="bg-zinc-950">
+                <option key={g} value={g} className="bg-[#121217]">
                   {getGpFlag(g)} {g}
                 </option>
               ))}
@@ -326,9 +297,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-              Sesión
-            </label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">Sesión</label>
             <select
               value={ovSes}
               onChange={(e) => {
@@ -336,10 +305,10 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
                 setOvSes(next);
                 loadSelectedResultIntoForm(ovGp, next);
               }}
-              className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-sm text-white outline-none"
+              className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 text-sm text-white outline-none"
             >
               {SESSION_VALUES.map((s) => (
-                <option key={s} value={s} className="bg-zinc-950">
+                <option key={s} value={s} className="bg-[#121217]">
                   {s}
                 </option>
               ))}
@@ -349,23 +318,23 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="md:col-span-3">
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-              Top-5 oficial (5 códigos separados por coma — dejar vacío para mantener OpenF1)
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">
+              Top-5 oficial (5 códigos separados por coma)
             </label>
             <input
               type="text"
               value={ovTop5}
               onChange={(e) => setOvTop5(e.target.value.toUpperCase())}
               placeholder="NOR, VER, PIA, LEC, RUS"
-              className="w-full bg-black/60 border border-white/15 rounded-xl px-3.5 py-2 font-mono-f1 text-sm text-white outline-none"
+              className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 font-mono-f1 text-sm text-white outline-none"
             />
           </div>
 
           {ovSes === 'Carrera' && (
             <>
               <div>
-                <label className="block text-[11px] font-bold uppercase text-amber-300 mb-1">
-                  🐢 Premio Mazepin (1er abandono)
+                <label className="block text-xs font-semibold text-zinc-400 mb-1">
+                  Premio Mazepin
                 </label>
                 <input
                   type="text"
@@ -373,12 +342,12 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
                   value={ovMaz}
                   onChange={(e) => setOvMaz(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
                   placeholder="STR"
-                  className="w-full bg-black/60 border border-amber-500/30 rounded-xl px-3.5 py-2 font-mono-f1 text-sm text-white outline-none"
+                  className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 font-mono-f1 text-sm text-white outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold uppercase text-fuchsia-300 mb-1">
-                  🚀 Vuelta Rápida
+                <label className="block text-xs font-semibold text-zinc-400 mb-1">
+                  Vuelta rápida
                 </label>
                 <input
                   type="text"
@@ -386,22 +355,20 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
                   value={ovVr}
                   onChange={(e) => setOvVr(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
                   placeholder="NOR"
-                  className="w-full bg-black/60 border border-fuchsia-500/30 rounded-xl px-3.5 py-2 font-mono-f1 text-sm text-white outline-none"
+                  className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 font-mono-f1 text-sm text-white outline-none"
                 />
               </div>
             </>
           )}
 
           <div className={ovSes === 'Carrera' ? '' : 'md:col-span-3'}>
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-              Nota de comisario
-            </label>
+            <label className="block text-xs font-semibold text-zinc-400 mb-1">Nota</label>
             <input
               type="text"
               value={ovNote}
               onChange={(e) => setOvNote(e.target.value)}
-              placeholder="Ej. Abandono vuelta 1 / Sanción +5s FIA"
-              className="w-full bg-black/60 border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white outline-none"
+              placeholder="Ej. Abandono vuelta 1 / Sanción +5s"
+              className="w-full bg-[#0b0b0e] border border-white/12 rounded-md px-3 py-2 text-sm text-white outline-none"
             />
           </div>
         </div>
@@ -409,9 +376,9 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-xl bg-[#e10600] hover:bg-[#ff190f] text-white font-black text-xs uppercase tracking-wider cursor-pointer"
+            className="px-5 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs cursor-pointer"
           >
-            Guardar Override y Recalcular
+            Guardar override
           </button>
         </div>
       </form>
