@@ -471,6 +471,8 @@ function sanitizeLeague(raw: Partial<League>, id: string): League {
     memberIds,
     members,
     memberCount: typeof raw.memberCount === 'number' ? raw.memberCount : memberIds.length,
+    legacyAliases:
+      raw.legacyAliases && typeof raw.legacyAliases === 'object' ? raw.legacyAliases : {},
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || new Date().toISOString(),
   };
@@ -587,6 +589,22 @@ export async function createLeague(
   return league;
 }
 
+function findClaimableLegacyMember(
+  members: Record<string, LeagueMember>,
+  user: UserProfile
+): LeagueMember | null {
+  const emailLower = (user.email || '').trim().toLowerCase();
+  const codeUpper = user.pilotCode.trim().toUpperCase();
+  const list = Object.values(members).filter((m) => m.isLegacy || m.uid.startsWith('legacy_'));
+  if (emailLower) {
+    const byEmail = list.find(
+      (m) => m.reservedEmail && m.reservedEmail.trim().toLowerCase() === emailLower
+    );
+    if (byEmail) return byEmail;
+  }
+  return list.find((m) => m.pilotCode.trim().toUpperCase() === codeUpper) ?? null;
+}
+
 export async function joinLeague(leagueId: string, user: UserProfile): Promise<League> {
   const now = new Date().toISOString();
   const newMember: LeagueMember = {
@@ -604,8 +622,36 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new Error('Liga no encontrada.');
-      const cur = { ...(snap.data() as League), id: snap.id };
+      const cur = sanitizeLeague(snap.data() as Partial<League>, snap.id);
       if (cur.memberIds.includes(user.uid)) return cur;
+
+      const claimable = findClaimableLegacyMember(cur.members, user);
+
+      if (claimable) {
+        const nextMemberIds = cur.memberIds
+          .filter((id) => id !== claimable.uid)
+          .concat(user.uid);
+        const nextMembers: Record<string, LeagueMember> = { ...cur.members };
+        delete nextMembers[claimable.uid];
+        nextMembers[user.uid] = newMember;
+        const nextAliases = { ...(cur.legacyAliases ?? {}), [claimable.uid]: user.uid };
+
+        tx.update(ref, {
+          memberIds: nextMemberIds,
+          [`members.${claimable.uid}`]: deleteField(),
+          [`members.${user.uid}`]: newMember,
+          [`legacyAliases.${claimable.uid}`]: user.uid,
+          updatedAt: now,
+        });
+        return {
+          ...cur,
+          memberIds: nextMemberIds,
+          members: nextMembers,
+          legacyAliases: nextAliases,
+          updatedAt: now,
+        };
+      }
+
       if (cur.maxPlayers !== null && cur.memberCount >= cur.maxPlayers) {
         throw new Error(`Esta liga está completa (${cur.memberCount}/${cur.maxPlayers} pilotos).`);
       }
@@ -632,6 +678,17 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
   const league = st.leagues.find((l) => l.id === leagueId);
   if (!league) throw new Error('Liga no encontrada.');
   if (!league.memberIds.includes(user.uid)) {
+    const claimable = findClaimableLegacyMember(league.members, user);
+    if (claimable) {
+      league.memberIds = league.memberIds.filter((id) => id !== claimable.uid).concat(user.uid);
+      delete league.members[claimable.uid];
+      league.members[user.uid] = newMember;
+      league.legacyAliases = { ...(league.legacyAliases ?? {}), [claimable.uid]: user.uid };
+      league.updatedAt = now;
+      saveDemoState(st);
+      notifyDemo();
+      return { ...league };
+    }
     if (league.maxPlayers !== null && league.memberCount >= league.maxPlayers) {
       throw new Error(`Esta liga está completa (${league.memberCount}/${league.maxPlayers} pilotos).`);
     }
@@ -643,6 +700,42 @@ export async function joinLeague(leagueId: string, user: UserProfile): Promise<L
     notifyDemo();
   }
   return { ...league };
+}
+
+export async function linkLegacySeatAdmin(
+  leagueId: string,
+  legacyUid: string,
+  targetUid: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  if (isFirebaseConfigured && db) {
+    const ref = doc(db, 'leagues', leagueId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const cur = sanitizeLeague(snap.data() as Partial<League>, snap.id);
+      if (!cur.members[legacyUid] || !cur.members[targetUid]) return;
+      const nextIds = cur.memberIds.filter((id) => id !== legacyUid);
+      tx.update(ref, {
+        memberIds: nextIds,
+        memberCount: nextIds.length,
+        [`members.${legacyUid}`]: deleteField(),
+        [`legacyAliases.${legacyUid}`]: targetUid,
+        updatedAt: now,
+      });
+    });
+    return;
+  }
+  const st = loadDemoState();
+  const l = st.leagues.find((x) => x.id === leagueId);
+  if (l && l.members[legacyUid] && l.members[targetUid]) {
+    l.memberIds = l.memberIds.filter((id) => id !== legacyUid);
+    delete l.members[legacyUid];
+    l.memberCount = l.memberIds.length;
+    l.legacyAliases = { ...(l.legacyAliases ?? {}), [legacyUid]: targetUid };
+    saveDemoState(st);
+    notifyDemo();
+  }
 }
 
 export async function updateLeagueSettings(

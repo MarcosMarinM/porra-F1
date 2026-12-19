@@ -79,6 +79,8 @@ export interface LeagueMember {
   accentColor: string;
   joinedAt: string;
   role: 'admin' | 'member';
+  isLegacy?: boolean;
+  reservedEmail?: string;
 }
 
 export interface League {
@@ -96,6 +98,7 @@ export interface League {
   memberIds: string[];       // for fast Firestore `array-contains` query
   members: Record<string, LeagueMember>;
   memberCount: number;
+  legacyAliases?: Record<string, string>; // maps legacyUid -> claimed Google uid
   createdAt: string;
   updatedAt: string;
 }

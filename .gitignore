@@ -13,6 +13,7 @@ firestore-debug.log
 .Renviron
 .firebaserc
 firebase-service-account.json
+*-firebase-adminsdk-*.json
 service-account.json
 f1-service-account.json
 *.sqlite

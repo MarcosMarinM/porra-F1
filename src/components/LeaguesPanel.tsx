@@ -36,6 +36,7 @@ interface LeaguesPanelProps {
   onJoinPublic: (leagueId: string) => Promise<void>;
   onUpdateLeague: (leagueId: string, patch: Partial<League>) => Promise<void>;
   onKickMember: (leagueId: string, uid: string) => Promise<void>;
+  onLinkLegacySeat?: (leagueId: string, legacyUid: string, targetUid: string) => Promise<void>;
   onDeleteLeague: (leagueId: string) => Promise<void>;
   onRequestSignIn: () => void;
 }
@@ -73,6 +74,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   onJoinPublic,
   onUpdateLeague,
   onKickMember,
+  onLinkLegacySeat,
   onDeleteLeague,
   onRequestSignIn,
 }) => {
@@ -623,34 +625,65 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                 Pilotos inscritos ({activeLeague.memberCount})
               </div>
               <div className="divide-y divide-white/[0.05] border border-white/[0.06] rounded-md">
-                {Object.values(activeLeague.members).map((m) => (
-                  <div
-                    key={m.uid}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <PilotCodeBadge
-                        code={m.pilotCode}
-                        accentColor={m.accentColor}
-                        photoURL={m.photoURL}
-                        size="sm"
-                      />
-                      <span className="text-xs text-zinc-300 truncate">{m.displayName}</span>
+                {Object.values(activeLeague.members).map((m) => {
+                  const isLegacySeat = Boolean(m.isLegacy || m.uid.startsWith('legacy_'));
+                  const realMembers = Object.values(activeLeague.members).filter(
+                    (x) => !x.isLegacy && !x.uid.startsWith('legacy_')
+                  );
+                  return (
+                    <div
+                      key={m.uid}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PilotCodeBadge
+                          code={m.pilotCode}
+                          accentColor={m.accentColor}
+                          photoURL={m.photoURL}
+                          size="sm"
+                        />
+                        <span className="text-xs text-zinc-300 truncate">{m.displayName}</span>
+                        {isLegacySeat && (
+                          <span className="text-[11px] text-zinc-500">
+                            (histórico · pendiente de login)
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isLegacySeat && onLinkLegacySeat && realMembers.length > 0 && (
+                          <select
+                            defaultValue=""
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                onLinkLegacySeat(activeLeague.id, m.uid, e.target.value);
+                              }
+                            }}
+                            className="bg-[#0b0b0e] border border-white/12 rounded px-2 py-1 text-[11px] text-zinc-300 outline-none"
+                          >
+                            <option value="">Vincular manualmente...</option>
+                            {realMembers.map((rm) => (
+                              <option key={rm.uid} value={rm.uid}>
+                                {rm.pilotCode} ({rm.displayName})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {m.uid !== activeLeague.adminUid ? (
+                          <button
+                            type="button"
+                            onClick={() => onKickMember(activeLeague.id, m.uid)}
+                            className="p-1.5 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
+                            title="Expulsar de la liga"
+                          >
+                            <UserMinus className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-zinc-500">Creador</span>
+                        )}
+                      </div>
                     </div>
-                    {m.uid !== activeLeague.adminUid ? (
-                      <button
-                        type="button"
-                        onClick={() => onKickMember(activeLeague.id, m.uid)}
-                        className="p-1.5 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
-                        title="Expulsar de la liga"
-                      >
-                        <UserMinus className="w-3.5 h-3.5" />
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-zinc-500">Creador</span>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

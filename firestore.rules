@@ -106,7 +106,7 @@ service cloud.firestore {
         // 1. League Admin or Super-Admin can manage league settings & members
         resource.data.adminUid == request.auth.uid
         || isSuperAdmin()
-        // 2. New player joining the league (enforces maxPlayers on private/capped leagues!)
+        // 2. New player joining the league (normal join enforcing maxPlayers)
         || (
           !(request.auth.uid in resource.data.memberIds)
           && request.auth.uid in request.resource.data.memberIds
@@ -116,6 +116,19 @@ service cloud.firestore {
           && request.resource.data.memberIds.hasAll(resource.data.memberIds)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'memberCount', 'updatedAt'])
           && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.members[request.auth.uid].uid == request.auth.uid
+          && request.resource.data.members[request.auth.uid].role == 'member'
+          && isValidPilotCode(request.resource.data.members[request.auth.uid].pilotCode)
+        )
+        // 2b. New player joining & claiming an imported historical legacy seat (e.g. EVA / ROS)
+        || (
+          !(request.auth.uid in resource.data.memberIds)
+          && request.auth.uid in request.resource.data.memberIds
+          && request.resource.data.memberCount == resource.data.memberCount
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members', 'legacyAliases', 'updatedAt'])
+          && request.resource.data.members.diff(resource.data.members).addedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.members.diff(resource.data.members).removedKeys().size() == 1
           && request.resource.data.members[request.auth.uid].uid == request.auth.uid
           && request.resource.data.members[request.auth.uid].role == 'member'
           && isValidPilotCode(request.resource.data.members[request.auth.uid].pilotCode)

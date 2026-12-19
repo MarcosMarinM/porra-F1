@@ -38,6 +38,7 @@ import {
   getUserProfile,
   importGoogleSheetCsv,
   joinLeague,
+  linkLegacySeatAdmin,
   listLeaguesForUser,
   loadCustomTranslations,
   removeLeagueMember,
@@ -279,10 +280,34 @@ export default function App() {
     return subscribeLeagueBets(activeLeague.id, year, setSessionBets);
   }, [activeLeague?.id, year]);
 
+  // Normalize legacy imported UIDs through league.legacyAliases so claimed seats
+  // (e.g. EVA) seamlessly merge historical 2026 bets with their real Google account everywhere!
+  const normalizedSessionBets = useMemo<SessionBetsDoc[]>(() => {
+    const aliases = activeLeague?.legacyAliases ?? {};
+    const aliasKeys = Object.keys(aliases);
+    if (aliasKeys.length === 0) return sessionBets;
+    return sessionBets.map((docObj) => {
+      const nextEntries: SessionBetsDoc['entries'] = {};
+      for (const [k, entry] of Object.entries(docObj.entries ?? {})) {
+        const mappedUid = aliases[entry.uid] ?? aliases[k] ?? entry.uid;
+        const member = activeLeague?.members?.[mappedUid];
+        nextEntries[mappedUid] =
+          mappedUid !== entry.uid
+            ? {
+                ...entry,
+                uid: mappedUid,
+                pilotCode: member?.pilotCode ?? entry.pilotCode,
+              }
+            : entry;
+      }
+      return { ...docObj, entries: nextEntries };
+    });
+  }, [sessionBets, activeLeague?.legacyAliases, activeLeague?.members]);
+
   // Flatten all bets + compute scores & ranking (all memoized!)
   const allBets = useMemo(
-    () => sessionBets.flatMap((doc) => Object.values(doc.entries ?? {})),
-    [sessionBets]
+    () => normalizedSessionBets.flatMap((doc) => Object.values(doc.entries ?? {})),
+    [normalizedSessionBets]
   );
 
   // Respect Parc Fermé for Heatmap/Analytics of open sessions
@@ -650,7 +675,7 @@ export default function App() {
                 user={profile}
                 league={activeLeague}
                 season={effectiveSeason}
-                sessionBets={sessionBets}
+                sessionBets={normalizedSessionBets}
                 t={t}
                 translateSession={trSession}
                 onRequestSignIn={() => handleGoogleLogin(false)}
@@ -719,7 +744,7 @@ export default function App() {
                 user={profile}
                 league={activeLeague}
                 season={effectiveSeason}
-                sessionBets={sessionBets}
+                sessionBets={normalizedSessionBets}
                 t={t}
                 translateSession={trSession}
               />
@@ -771,6 +796,10 @@ export default function App() {
                 }}
                 onKickMember={async (leagueId, uid) => {
                   await removeLeagueMember(leagueId, uid);
+                  await refreshLeagues();
+                }}
+                onLinkLegacySeat={async (leagueId, legacyUid, targetUid) => {
+                  await linkLegacySeatAdmin(leagueId, legacyUid, targetUid);
                   await refreshLeagues();
                 }}
                 onDeleteLeague={async (leagueId) => {
