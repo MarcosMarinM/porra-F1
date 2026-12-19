@@ -4,6 +4,7 @@
     "indexes": "firestore.indexes.json"
   },
   "hosting": {
+    "site": "porraf1",
     "public": "dist",
     "ignore": [
       "firebase.json",
