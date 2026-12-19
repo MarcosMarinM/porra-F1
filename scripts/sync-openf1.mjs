@@ -274,6 +274,7 @@ async function main() {
       fetchOpenF1('/drivers', { session_key: s.sessionKey }, token),
       fetchOpenF1('/session_result', { session_key: s.sessionKey }, token),
     ]);
+    await new Promise((r) => setTimeout(r, 450));
     const numToAcr = new Map(drvs.map((d) => [d.driver_number, d.name_acronym]));
     const classified = resRows
       .filter((r) => typeof r.position === 'number' && !Number.isNaN(r.position))
