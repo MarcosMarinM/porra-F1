@@ -109,7 +109,20 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('standings');
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('join')?.trim().toUpperCase() || null;
+    const fromUrl = params.get('join')?.trim().toUpperCase();
+    if (fromUrl) {
+      try {
+        sessionStorage.setItem('porra_f1_pending_join', fromUrl);
+      } catch {
+        // ignore storage restrictions
+      }
+      return fromUrl;
+    }
+    try {
+      return sessionStorage.getItem('porra_f1_pending_join') || null;
+    } catch {
+      return null;
+    }
   });
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
@@ -236,6 +249,11 @@ export default function App() {
     if (!pendingJoinCode || !profile) return;
     const code = pendingJoinCode;
     setPendingJoinCode(null);
+    try {
+      sessionStorage.removeItem('porra_f1_pending_join');
+    } catch {
+      // ignore
+    }
     window.history.replaceState({}, '', window.location.pathname);
 
     findLeagueByInviteCode(code)
