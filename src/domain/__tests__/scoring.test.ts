@@ -565,7 +565,7 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     expect(globalRank[2].gapToLeader).toBe(35);
   });
 
-  it('i18n: todas las claves tienen traducción en castellano, catalán y extremeño con mismos placeholders', () => {
+  it('i18n: todas las claves tienen traducción en castellano, catalán, extremeño e inglés con mismos placeholders', () => {
     const keys = Object.keys(DEFAULT_TRANSLATIONS).filter((k) => k !== '_config');
     expect(keys.length).toBeGreaterThan(150);
 
@@ -574,6 +574,7 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
       expect(entry.es?.trim().length, `missing es for ${key}`).toBeGreaterThan(0);
       expect(entry.ca?.trim().length, `missing ca for ${key}`).toBeGreaterThan(0);
       expect(entry.ext?.trim().length, `missing ext for ${key}`).toBeGreaterThan(0);
+      expect(entry.en?.trim().length, `missing en for ${key}`).toBeGreaterThan(0);
 
       const placeholders = (s: string) =>
         Array.from(s.matchAll(/\{[a-zA-Z0-9_]+\}/g), (m) => m[0]).sort();
@@ -583,6 +584,9 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
       expect(placeholders(entry.ext), `placeholder mismatch in ext for ${key}`).toEqual(
         placeholders(entry.es)
       );
+      expect(placeholders(entry.en), `placeholder mismatch in en for ${key}`).toEqual(
+        placeholders(entry.es)
+      );
     }
 
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ca', { year: 2028 })).toBe(
@@ -590,6 +594,9 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     );
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ext', { year: 2028 })).toBe(
       'Clasificación global · 2028'
+    );
+    expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'en', { year: 2028 })).toBe(
+      'Global standings · 2028'
     );
   });
 

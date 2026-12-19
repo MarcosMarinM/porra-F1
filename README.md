@@ -19,7 +19,7 @@ A Formula 1 predictions web application (PWA) built with **React**, **TypeScript
   - **Global leaderboard** aggregating every league per season; if a player competes in multiple leagues, only their single best result counts.
   - **Multi-season support** (2023 onwards): defaults automatically to the current real calendar year, auto-loads upcoming seasons from OpenF1, and tracks an all-time *Palmarés* per league.
 - **Telemetry, analytics & shareable PNGs:** Championship timing tower with GAP and expandable 7-level tie-breakers, GP-by-GP breakdown, 3-mode Evolution chart (points, position, gap to leader), Head-to-Head comparator, 12 fun awards with Top-3 podiums, prediction heatmap, and session history—all exportable as crisp 2× branded PNG cards via Web Share / download.
-- **Multilingual interface:** Full native interface in **Castellano**, **Català**, and **Estremeñu**, plus support for private Firestore translation overrides (`config/translations`) without exposing private copy in Git.
+- **Multilingual interface:** Full native interface in **Castellano**, **Català**, **Estremeñu**, and **English**, plus support for private Firestore translation overrides (`config/translations`) without exposing private copy in Git.
 - **Race Control (Super-Admin):** On-demand OpenF1 synchronisation, manual FIA/Mazepin/Fastest Lap overrides, Google Sheets CSV import, and full JSON backups.
 
 ---
