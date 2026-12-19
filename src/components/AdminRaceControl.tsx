@@ -180,7 +180,7 @@ export const AdminRaceControl: React.FC<AdminRaceControlProps> = ({
             </div>
           </div>
           <div className="f1-segmented self-start">
-            {[2026, 2027].map((yr) => (
+            {[2023, 2024, 2025, 2026, 2027].map((yr) => (
               <button
                 key={yr}
                 type="button"

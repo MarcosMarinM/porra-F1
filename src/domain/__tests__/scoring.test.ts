@@ -84,6 +84,33 @@ describe('calculateSessionScore — reglamento exacto', () => {
     );
     expect(pts.total).toBe(3 + 1 + 3 + 1 + 0);
   });
+
+  it('reglamento histórico 2023: semiacierto en Carrera vale 3 pts, sin VR y respeta adjustment', () => {
+    const pts = calculateSessionScore(
+      {
+        sesion: 'Carrera',
+        p1: 'VER',
+        p2: 'ALO',
+        p3: 'LEC',
+        p4: 'SAI',
+        p5: 'HAM',
+        vueltaRapida: 'VER',
+        mazepin: 'DEV',
+        adjustment: -2,
+      },
+      {
+        posiciones: ['VER', 'PER', 'ALO', 'SAI', 'HAM'],
+        vueltaRapida: 'VER',
+        mazepin: 'DEV',
+      },
+      2023
+    );
+    // p1=6, p2(ALO)=3, p3(LEC)=0, p4(SAI)=6, p5(HAM)=6, vr=0 (2023!), maz=3, adj=-2 => 22
+    expect(pts.p2).toBe(3);
+    expect(pts.vr).toBe(0);
+    expect(pts.maz).toBe(3);
+    expect(pts.total).toBe(22);
+  });
 });
 
 describe('evaluateSimilarity — regla del 75 %', () => {

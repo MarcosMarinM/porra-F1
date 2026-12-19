@@ -116,6 +116,8 @@ export interface PredictionEntry {
   vueltaRapida?: string | null;
   mazepin?: string | null;
   submittedAt: string;
+  adjustment?: number;
+  adjustmentNote?: string;
 }
 
 export interface SessionBetsDoc {
@@ -137,6 +139,7 @@ export interface ScoreBreakdown {
   p5: number;
   vr: number;
   maz: number;
+  adjustment?: number;
   total: number;
 }
 
@@ -148,6 +151,7 @@ export interface ScoredPrediction extends PredictionEntry {
   ptsP5: number;
   ptsVr: number;
   ptsMaz: number;
+  ptsAdj?: number;
   ptsTotal: number;
   conResultado: boolean;
 }

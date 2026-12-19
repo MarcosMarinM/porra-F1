@@ -813,6 +813,20 @@ export async function deleteLeague(leagueId: string): Promise<void> {
   notifyDemo();
 }
 
+export async function loadAllLeagueBets(leagueId: string): Promise<SessionBetsDoc[]> {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'leagues', leagueId, 'session_bets'));
+      return snap.docs.map((d) => d.data() as SessionBetsDoc);
+    } catch (err) {
+      console.warn('loadAllLeagueBets error:', err);
+      return [];
+    }
+  }
+  const st = loadDemoState();
+  return st.betsByLeague[leagueId] ?? [];
+}
+
 // --- SESSION BETS (realtime subscription + atomic transaction submit) ---
 export function subscribeLeagueBets(
   leagueId: string,

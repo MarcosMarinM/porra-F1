@@ -39,6 +39,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   tab_history: { es: 'Historial', ca: 'Historial', ext: 'Estorial' },
   tab_rules: { es: 'Reglamento', ca: 'Reglament', ext: 'Reglamentu' },
   tab_leagues: { es: 'Ligas', ca: 'Lligues', ext: 'Ligas' },
+  tab_palmares: { es: 'Palmarés', ca: 'Palmarès', ext: 'Palmarés' },
   tab_admin: { es: 'Dirección FIA', ca: 'Direcció FIA', ext: 'Direción FIA' },
 
   new_porra: { es: 'Nueva porra', ca: 'Nova porra', ext: 'Nueva porra' },

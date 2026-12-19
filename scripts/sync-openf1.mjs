@@ -2,13 +2,13 @@
 /**
  * Sincroniza calendario, sesiones (con bloqueos automáticos `date_start`),
  * parrilla de pilotos (fotos + colores) y resultados oficiales desde OpenF1
- * hacia Cloud Firestore usando Firebase Admin SDK (100% gratis en GitHub Actions / local).
+ * hacia Cloud Firestore usando peticiones por lotes (rápido y respetuoso con OpenF1).
  *
  * Uso:
- *   FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json \
- *   F1_YEAR=2026 \
- *   SUPER_ADMIN_EMAILS=tu-correo@gmail.com \
+ *   FIREBASE_SERVICE_ACCOUNT_PATH=./porra-f1-8b4f8-firebase-adminsdk-*.json \
+ *   F1_YEAR=2027 \
  *   node scripts/sync-openf1.mjs
+ *   (También admite varios años: F1_YEARS="2023,2024,2025,2027")
  */
 
 import fs from 'node:fs';
@@ -16,7 +16,11 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 const OPENF1_BASE = 'https://api.openf1.org/v1';
-const YEAR = Number(process.env.F1_YEAR || 2026);
+const YEARS = (process.env.F1_YEARS || process.env.F1_YEAR || '2026')
+  .split(',')
+  .map((s) => Number(s.trim()))
+  .filter((n) => !Number.isNaN(n) && n >= 2023);
+
 const SUPER_ADMIN_EMAILS = (process.env.SUPER_ADMIN_EMAILS || '')
   .split(',')
   .map((s) => s.trim())
@@ -60,6 +64,40 @@ const MAZEPIN_OVERRIDES_2026 = {
   'São Paulo Grand Prix|Carrera': 'STR',
 };
 
+// Provisional 2027 F1 grid (used until OpenF1 publishes 2027 /drivers in testing/R1)
+const PROVISIONAL_DRIVERS_2027 = [
+  { acronym: 'NOR', fullName: 'Lando Norris', number: 4, teamName: 'McLaren', teamColour: '#F47600' },
+  { acronym: 'PIA', fullName: 'Oscar Piastri', number: 81, teamName: 'McLaren', teamColour: '#F47600' },
+  { acronym: 'LEC', fullName: 'Charles Leclerc', number: 16, teamName: 'Ferrari', teamColour: '#ED1131' },
+  { acronym: 'HAM', fullName: 'Lewis Hamilton', number: 44, teamName: 'Ferrari', teamColour: '#ED1131' },
+  { acronym: 'VER', fullName: 'Max Verstappen', number: 3, teamName: 'Red Bull Racing', teamColour: '#4781D7' },
+  { acronym: 'HAD', fullName: 'Isack Hadjar', number: 6, teamName: 'Red Bull Racing', teamColour: '#4781D7' },
+  { acronym: 'RUS', fullName: 'George Russell', number: 63, teamName: 'Mercedes', teamColour: '#00D7B6' },
+  { acronym: 'ANT', fullName: 'Kimi Antonelli', number: 12, teamName: 'Mercedes', teamColour: '#00D7B6' },
+  { acronym: 'ALO', fullName: 'Fernando Alonso', number: 14, teamName: 'Aston Martin', teamColour: '#229971' },
+  { acronym: 'STR', fullName: 'Lance Stroll', number: 18, teamName: 'Aston Martin', teamColour: '#229971' },
+  { acronym: 'SAI', fullName: 'Carlos Sainz', number: 55, teamName: 'Williams', teamColour: '#1868DB' },
+  { acronym: 'ALB', fullName: 'Alexander Albon', number: 23, teamName: 'Williams', teamColour: '#1868DB' },
+  { acronym: 'LAW', fullName: 'Liam Lawson', number: 30, teamName: 'Racing Bulls', teamColour: '#6C98FF' },
+  { acronym: 'LIN', fullName: 'Arvid Lindblad', number: 41, teamName: 'Racing Bulls', teamColour: '#6C98FF' },
+  { acronym: 'BEA', fullName: 'Oliver Bearman', number: 87, teamName: 'Haas F1 Team', teamColour: '#9C9FA2' },
+  { acronym: 'CAM', fullName: 'Rafa Câmara', number: 25, teamName: 'Haas F1 Team', teamColour: '#9C9FA2' },
+  { acronym: 'HUL', fullName: 'Nico Hülkenberg', number: 27, teamName: 'Audi', teamColour: '#F50537' },
+  { acronym: 'BOR', fullName: 'Gabriel Bortoleto', number: 5, teamName: 'Audi', teamColour: '#F50537' },
+  { acronym: 'GAS', fullName: 'Pierre Gasly', number: 10, teamName: 'Alpine', teamColour: '#00A1E8' },
+  { acronym: 'COL', fullName: 'Franco Colapinto', number: 43, teamName: 'Alpine', teamColour: '#00A1E8' },
+  { acronym: 'PER', fullName: 'Sergio Pérez', number: 11, teamName: 'Cadillac', teamColour: '#909090' },
+  { acronym: 'BOT', fullName: 'Valtteri Bottas', number: 77, teamName: 'Cadillac', teamColour: '#909090' },
+];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
 function slugify(str) {
   return str
     .normalize('NFD')
@@ -75,9 +113,7 @@ function loadServiceAccount() {
   }
   const p = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './firebase-service-account.json';
   if (!fs.existsSync(p)) {
-    throw new Error(
-      `No se encontró el service account (${p}). Configura FIREBASE_SERVICE_ACCOUNT_PATH o FIREBASE_SERVICE_ACCOUNT_JSON.`
-    );
+    throw new Error(`No se encontró el service account (${p}).`);
   }
   return JSON.parse(fs.readFileSync(p, 'utf8'));
 }
@@ -94,10 +130,7 @@ async function getOpenF1Token() {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   });
-  if (!resp.ok) {
-    console.warn(`OpenF1 auth HTTP ${resp.status}, continuando sin token`);
-    return null;
-  }
+  if (!resp.ok) return null;
   const json = await resp.json();
   return json.access_token || null;
 }
@@ -105,7 +138,11 @@ async function getOpenF1Token() {
 async function fetchOpenF1(endpoint, params, token) {
   const url = new URL(`${OPENF1_BASE}${endpoint}`);
   for (const [k, v] of Object.entries(params)) {
-    url.searchParams.set(k, String(v));
+    if (Array.isArray(v)) {
+      for (const item of v) url.searchParams.append(k, String(item));
+    } else {
+      url.searchParams.set(k, String(v));
+    }
   }
   const headers = {
     Accept: 'application/json',
@@ -113,14 +150,15 @@ async function fetchOpenF1(endpoint, params, token) {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
     const resp = await fetch(url.toString(), { headers });
     if (resp.ok) {
       const data = await resp.json();
       return Array.isArray(data) ? data : [];
     }
+    if (resp.status === 404) return [];
     if (resp.status === 429 || resp.status >= 500) {
-      await new Promise((r) => setTimeout(r, attempt * 1500));
+      await sleep(attempt * 2000);
       continue;
     }
     console.warn(`OpenF1 ${endpoint} HTTP ${resp.status}`);
@@ -129,33 +167,16 @@ async function fetchOpenF1(endpoint, params, token) {
   return [];
 }
 
-async function main() {
-  initializeApp({ credential: cert(loadServiceAccount()) });
-  const db = getFirestore();
-
-  // Inicializar config/app si hay superAdminEmails definidos
-  if (SUPER_ADMIN_EMAILS.length > 0) {
-    await db.doc('config/app').set(
-      {
-        activeYear: YEAR,
-        superAdminEmails: SUPER_ADMIN_EMAILS,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
-    );
-    console.log(`config/app actualizado con superAdmins: ${SUPER_ADMIN_EMAILS.join(', ')}`);
-  }
-
-  const token = await getOpenF1Token();
-  console.log(`Sincronizando temporada ${YEAR} desde OpenF1...`);
-
-  const [meetings, rawSessions] = await Promise.all([
-    fetchOpenF1('/meetings', { year: YEAR }, token),
-    fetchOpenF1('/sessions', { year: YEAR }, token),
-  ]);
+async function syncYear(db, year, token) {
+  console.log(`\n=== Sincronizando temporada ${year} desde OpenF1 ===`);
+  const meetings = await fetchOpenF1('/meetings', { year }, token);
+  await sleep(450);
+  const rawSessions = await fetchOpenF1('/sessions', { year }, token);
+  await sleep(450);
 
   if (!rawSessions.length) {
-    throw new Error(`OpenF1 no devolvió sesiones para ${YEAR}`);
+    console.warn(`OpenF1 no devolvió sesiones para ${year}`);
+    return;
   }
 
   const meetingByKey = new Map(meetings.map((m) => [m.meeting_key, m]));
@@ -178,10 +199,10 @@ async function main() {
     if (!sesion) continue;
 
     const gpSlug = slugify(m.meeting_name);
-    const id = `${YEAR}__${gpSlug}__${SESSION_SLUGS[sesion]}`;
+    const id = `${year}__${gpSlug}__${SESSION_SLUGS[sesion]}`;
     sessions.push({
       id,
-      year: YEAR,
+      year,
       gp: m.meeting_name,
       gpSlug,
       sesion,
@@ -201,14 +222,13 @@ async function main() {
     }
   }
 
-  // Leer documento existente para conservar overrides manuales del admin
-  const seasonRef = db.doc(`seasons/${YEAR}`);
+  const seasonRef = db.doc(`seasons/${year}`);
   const existingSnap = await seasonRef.get();
   const existingData = existingSnap.exists ? existingSnap.data() : {};
   const overrides = { ...(existingData.overrides || {}) };
   const results = { ...(existingData.results || {}) };
 
-  if (YEAR === 2026) {
+  if (year === 2026) {
     for (const [k, maz] of Object.entries(MAZEPIN_OVERRIDES_2026)) {
       if (!overrides[k]) {
         overrides[k] = {
@@ -221,18 +241,61 @@ async function main() {
     }
   }
 
-  // Pilotos recientes con fotos y colores
   const now = Date.now();
   const ended = sessions.filter((s) => Date.parse(s.dateEndUtc) <= now);
-  const recentKeys = (ended.length > 0 ? ended : sessions).slice(-3).map((s) => s.sessionKey);
+  const toFetch = ended.filter((s) => {
+    const key = `${s.gp}|${s.sesion}`;
+    const isRecent = ended.indexOf(s) >= ended.length - 4;
+    return !results[key]?.posiciones?.length || isRecent || Boolean(process.env.FORCE_FULL_SYNC);
+  });
+
+  // Batch fetch drivers & session_result for needed ended sessions (8 keys/batch)
+  const driversBySk = new Map();
+  const resBySk = new Map();
+  const lapsBySk = new Map();
+
+  const keysToFetch = Array.from(new Set(toFetch.map((s) => s.sessionKey).filter(Boolean)));
+  for (const batchKeys of chunk(keysToFetch, 8)) {
+    const drvs = await fetchOpenF1('/drivers', { session_key: batchKeys }, token);
+    for (const d of drvs) {
+      const list = driversBySk.get(d.session_key) || [];
+      list.push(d);
+      driversBySk.set(d.session_key, list);
+    }
+    await sleep(450);
+
+    const resRows = await fetchOpenF1('/session_result', { session_key: batchKeys }, token);
+    for (const r of resRows) {
+      const list = resBySk.get(r.session_key) || [];
+      list.push(r);
+      resBySk.set(r.session_key, list);
+    }
+    await sleep(450);
+  }
+
+  // Batch fetch /laps only for ended Race sessions (2024+ where Fastest Lap scores; or all races)
+  const raceKeys = Array.from(
+    new Set(toFetch.filter((s) => s.sesion === 'Carrera').map((s) => s.sessionKey).filter(Boolean))
+  );
+  for (const batchKeys of chunk(raceKeys, 3)) {
+    const laps = await fetchOpenF1('/laps', { session_key: batchKeys }, token);
+    for (const l of laps) {
+      if (typeof l.lap_duration !== 'number' || l.lap_duration <= 0) continue;
+      const prev = lapsBySk.get(l.session_key);
+      if (!prev || l.lap_duration < prev.lap_duration) {
+        lapsBySk.set(l.session_key, l);
+      }
+    }
+    await sleep(450);
+  }
+
+  // Build overall season driver roster (for colours & headshots)
   const driverMap = new Map();
   for (const prev of existingData.drivers || []) {
     driverMap.set(prev.acronym, prev);
   }
-
-  for (const sk of recentKeys) {
-    const drvs = await fetchOpenF1('/drivers', { session_key: sk }, token);
-    for (const d of drvs) {
+  for (const list of driversBySk.values()) {
+    for (const d of list) {
       if (!d.name_acronym) continue;
       const prev = driverMap.get(d.name_acronym);
       driverMap.set(d.name_acronym, {
@@ -248,33 +311,25 @@ async function main() {
     }
   }
 
-  // Resultados de sesiones finalizadas
-  let syncedCount = 0;
-  for (const s of ended) {
-    const key = `${s.gp}|${s.sesion}`;
-    // Evitar volver a consultar sesiones antiguas ya cacheadas salvo las 4 más recientes o si falta resultado
-    const isRecent = ended.indexOf(s) >= ended.length - 4;
-    if (results[key]?.posiciones?.length >= 5 && !isRecent && !process.env.FORCE_FULL_SYNC) {
-      // Aplicar override si cambió
-      const ov = overrides[key];
-      if (ov) {
-        results[key] = {
-          ...results[key],
-          posiciones: ov.posiciones?.length ? ov.posiciones : results[key].posiciones,
-          vueltaRapida: ov.vueltaRapida !== undefined ? ov.vueltaRapida : results[key].vueltaRapida,
-          mazepin: ov.mazepin !== undefined ? ov.mazepin : results[key].mazepin,
-          source: 'merged',
-          overrideNote: ov.note || '',
-        };
-      }
-      continue;
+  // For future 2027 (before OpenF1 publishes /drivers), seed official 2027 lineup reusing 2026 headshots
+  if (year === 2027 && driverMap.size === 0) {
+    const s2026Snap = await db.doc('seasons/2026').get();
+    const s2026Drivers = s2026Snap.exists ? s2026Snap.data().drivers || [] : [];
+    const headshotByAcr = new Map(s2026Drivers.map((d) => [d.acronym, d.headshotUrl || null]));
+    for (const d of PROVISIONAL_DRIVERS_2027) {
+      driverMap.set(d.acronym, {
+        ...d,
+        headshotUrl: headshotByAcr.get(d.acronym) || null,
+      });
     }
+  }
 
-    const [drvs, resRows] = await Promise.all([
-      fetchOpenF1('/drivers', { session_key: s.sessionKey }, token),
-      fetchOpenF1('/session_result', { session_key: s.sessionKey }, token),
-    ]);
-    await new Promise((r) => setTimeout(r, 450));
+  let syncedCount = 0;
+  for (const s of toFetch) {
+    const drvs = driversBySk.get(s.sessionKey) || [];
+    const resRows = resBySk.get(s.sessionKey) || [];
+    if (!drvs.length || !resRows.length) continue;
+
     const numToAcr = new Map(drvs.map((d) => [d.driver_number, d.name_acronym]));
     const classified = resRows
       .filter((r) => typeof r.position === 'number' && !Number.isNaN(r.position))
@@ -288,24 +343,17 @@ async function main() {
     let maz = null;
 
     if (s.sesion === 'Carrera') {
-      const laps = await fetchOpenF1('/laps', { session_key: s.sessionKey }, token);
-      const validLaps = laps.filter((l) => typeof l.lap_duration === 'number' && l.lap_duration > 0);
-      if (validLaps.length > 0) {
-        validLaps.sort((a, b) => a.lap_duration - b.lap_duration);
-        vr = numToAcr.get(validLaps[0].driver_number) || null;
-      }
+      const fastest = lapsBySk.get(s.sessionKey);
+      if (fastest) vr = numToAcr.get(fastest.driver_number) || null;
 
       const dnfs = resRows
         .filter((r) => Boolean(r.dnf))
         .sort((a, b) => (a.number_of_laps ?? 999) - (b.number_of_laps ?? 999));
-      if (dnfs.length > 0) {
-        maz = numToAcr.get(dnfs[0].driver_number) || null;
-      }
-      if (!maz) {
-        maz = classified[classified.length - 1] || null;
-      }
+      if (dnfs.length > 0) maz = numToAcr.get(dnfs[0].driver_number) || null;
+      if (!maz) maz = classified[classified.length - 1] || null;
     }
 
+    const key = `${s.gp}|${s.sesion}`;
     const ov = overrides[key];
     results[key] = {
       posiciones: ov?.posiciones?.length ? ov.posiciones : classified,
@@ -320,7 +368,7 @@ async function main() {
 
   await seasonRef.set(
     {
-      year: YEAR,
+      year,
       calendar,
       sessions,
       sessionLocks,
@@ -333,8 +381,28 @@ async function main() {
   );
 
   console.log(
-    `OK! Temporada ${YEAR} guardada: ${calendar.length} GPs, ${sessions.length} sesiones, ${driverMap.size} pilotos, ${Object.keys(results).length} resultados (${syncedCount} nuevos).`
+    `OK ${year}: ${calendar.length} GPs, ${sessions.length} sesiones, ${driverMap.size} pilotos, ${Object.keys(results).length} resultados (${syncedCount} nuevos).`
   );
+}
+
+async function main() {
+  initializeApp({ credential: cert(loadServiceAccount()) });
+  const db = getFirestore();
+
+  if (SUPER_ADMIN_EMAILS.length > 0) {
+    await db.doc('config/app').set(
+      {
+        superAdminEmails: SUPER_ADMIN_EMAILS,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  }
+
+  const token = await getOpenF1Token();
+  for (const y of YEARS) {
+    await syncYear(db, y, token);
+  }
 }
 
 main().catch((err) => {

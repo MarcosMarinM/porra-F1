@@ -48,6 +48,8 @@ export const FALLBACK_CALENDAR_2026: string[] = [
   'Abu Dhabi Grand Prix',
 ];
 
+export const AVAILABLE_YEARS: number[] = [2027, 2026, 2025, 2024, 2023];
+
 export const GP_FLAGS: Record<string, string> = {
   'Australian Grand Prix': '🇦🇺',
   'Chinese Grand Prix': '🇨🇳',
@@ -55,9 +57,11 @@ export const GP_FLAGS: Record<string, string> = {
   'Bahrain Grand Prix': '🇧🇭',
   'Saudi Arabian Grand Prix': '🇸🇦',
   'Miami Grand Prix': '🇺🇸',
+  'Emilia Romagna Grand Prix': '🇮🇹',
   'Canadian Grand Prix': '🇨🇦',
   'Monaco Grand Prix': '🇲🇨',
   'Barcelona Grand Prix': '🇪🇸',
+  'Portuguese Grand Prix': '🇵🇹',
   'Austrian Grand Prix': '🇦🇹',
   'British Grand Prix': '🇬🇧',
   'Belgian Grand Prix': '🇧🇪',
@@ -66,9 +70,11 @@ export const GP_FLAGS: Record<string, string> = {
   'Italian Grand Prix': '🇮🇹',
   'Spanish Grand Prix': '🇪🇸',
   'Azerbaijan Grand Prix': '🇦🇿',
+  'Turkish Grand Prix': '🇹🇷',
   'Singapore Grand Prix': '🇸🇬',
   'United States Grand Prix': '🇺🇸',
   'Mexico City Grand Prix': '🇲🇽',
+  'Mexican Grand Prix': '🇲🇽',
   'São Paulo Grand Prix': '🇧🇷',
   'Las Vegas Grand Prix': '🇺🇸',
   'Qatar Grand Prix': '🇶🇦',
@@ -100,9 +106,18 @@ export const FALLBACK_DRIVERS_2026: DriverInfo[] = [
   { acronym: 'BOT', fullName: 'Valtteri Bottas', number: 77, teamName: 'Cadillac', teamColour: '#909090' },
 ];
 
-export const TEAM_COLOURS_2026: Record<string, string> = Object.fromEntries(
-  FALLBACK_DRIVERS_2026.map((d) => [d.acronym, d.teamColour])
-);
+export const TEAM_COLOURS_2026: Record<string, string> = {
+  ...Object.fromEntries(FALLBACK_DRIVERS_2026.map((d) => [d.acronym, d.teamColour])),
+  // Historical 2023-2025 & 2027 driver fallback colours
+  CAM: '#9C9FA2',
+  TSU: '#6C98FF',
+  RIC: '#6C98FF',
+  DEV: '#6C98FF',
+  DOO: '#00A1E8',
+  SAR: '#1868DB',
+  MAG: '#9C9FA2',
+  ZHO: '#52E252',
+};
 
 // Overrides históricos exactos heredados de R/config.R
 export const MAZEPIN_OVERRIDES_2026: Record<string, string> = {

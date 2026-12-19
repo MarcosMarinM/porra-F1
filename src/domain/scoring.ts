@@ -12,13 +12,17 @@ import type {
   SessionType,
 } from './types';
 
-export function getExactAndPartialPoints(sesion: SessionType): {
+export function getExactAndPartialPoints(
+  sesion: SessionType,
+  year?: number
+): {
   exact: number;
   partial: number;
 } {
   switch (sesion) {
     case 'Carrera':
-      return { exact: 6, partial: 2 };
+      // En 2023 el reglamento otorgaba 3 pts por semiacierto en Carrera (2 pts desde 2024)
+      return { exact: 6, partial: year === 2023 ? 3 : 2 };
     case 'Clasificación':
       return { exact: 3, partial: 1 };
     case 'Esprint':
@@ -33,11 +37,12 @@ export function getExactAndPartialPoints(sesion: SessionType): {
 export function calculateSessionScore(
   bet: Pick<
     PredictionEntry,
-    'sesion' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'vueltaRapida' | 'mazepin'
+    'sesion' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'vueltaRapida' | 'mazepin' | 'adjustment'
   >,
-  result: SessionResult
+  result: SessionResult,
+  year?: number
 ): ScoreBreakdown {
-  const { exact, partial } = getExactAndPartialPoints(bet.sesion);
+  const { exact, partial } = getExactAndPartialPoints(bet.sesion, year);
   const userTop5 = [bet.p1, bet.p2, bet.p3, bet.p4, bet.p5];
   const realTop5 = (result.posiciones ?? []).slice(0, 5);
   const realTop5Set = new Set(realTop5.filter((d) => Boolean(d && d.trim())));
@@ -57,7 +62,12 @@ export function calculateSessionScore(
   let vr = 0;
   let maz = 0;
   if (bet.sesion === 'Carrera') {
-    if (bet.vueltaRapida && result.vueltaRapida && bet.vueltaRapida === result.vueltaRapida) {
+    if (
+      year !== 2023 &&
+      bet.vueltaRapida &&
+      result.vueltaRapida &&
+      bet.vueltaRapida === result.vueltaRapida
+    ) {
       vr = 1;
     }
     if (bet.mazepin && result.mazepin && bet.mazepin === result.mazepin) {
@@ -65,7 +75,8 @@ export function calculateSessionScore(
     }
   }
 
-  const total = posPts[0] + posPts[1] + posPts[2] + posPts[3] + posPts[4] + vr + maz;
+  const adj = typeof bet.adjustment === 'number' ? bet.adjustment : 0;
+  const total = posPts[0] + posPts[1] + posPts[2] + posPts[3] + posPts[4] + vr + maz + adj;
   return {
     p1: posPts[0],
     p2: posPts[1],
@@ -74,13 +85,15 @@ export function calculateSessionScore(
     p5: posPts[4],
     vr,
     maz,
+    adjustment: adj || undefined,
     total,
   };
 }
 
 export function scoreAllPredictions(
   bets: PredictionEntry[],
-  resultsByKey: Record<string, SessionResult>
+  resultsByKey: Record<string, SessionResult>,
+  year?: number
 ): ScoredPrediction[] {
   return bets.map((bet) => {
     const key = makeResultKey(bet.gp, bet.sesion);
@@ -95,11 +108,12 @@ export function scoreAllPredictions(
         ptsP5: 0,
         ptsVr: 0,
         ptsMaz: 0,
+        ptsAdj: bet.adjustment ?? 0,
         ptsTotal: 0,
         conResultado: false,
       };
     }
-    const pts = calculateSessionScore(bet, res);
+    const pts = calculateSessionScore(bet, res, year);
     return {
       ...bet,
       ptsP1: pts.p1,
@@ -109,6 +123,7 @@ export function scoreAllPredictions(
       ptsP5: pts.p5,
       ptsVr: pts.vr,
       ptsMaz: pts.maz,
+      ptsAdj: pts.adjustment ?? 0,
       ptsTotal: pts.total,
       conResultado: true,
     };

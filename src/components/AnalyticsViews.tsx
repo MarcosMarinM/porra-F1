@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, ExternalLink, Lock, Share2 } from 'lucide-react';
 import {
   CartesianGrid,
@@ -497,6 +497,10 @@ export const HistoryView: React.FC<{
 
   const [gp, setGp] = useState(defaultGp);
   const [sesion, setSesion] = useState<SessionType>('Carrera');
+
+  useEffect(() => {
+    setGp(defaultGp);
+  }, [season.year, defaultGp]);
 
   const driversMap = useMemo(
     () => Object.fromEntries(season.drivers.map((d) => [d.acronym, d])),

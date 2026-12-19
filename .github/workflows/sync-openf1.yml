@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       year:
-        description: 'Temporada F1 (ej. 2026 o 2027)'
+        description: 'Temporada F1 (ej. 2027, 2026, 2025...)'
         required: false
-        default: '2026'
+        default: '2027'
       force_full:
         description: 'Recalcular todas las sesiones finalizadas'
         type: boolean

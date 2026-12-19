@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -54,6 +54,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   const [scope, setScope] = useState<'me' | 'all'>(user ? 'me' : 'all');
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedGp(defaultGp);
+  }, [season.year, defaultGp]);
+
   const driversMap = useMemo(
     () => Object.fromEntries(season.drivers.map((d) => [d.acronym, d])),
     [season.drivers]
@@ -85,7 +89,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     realTop5: string[],
     sesion: SessionType
   ): 'exact' | 'partial' | 'miss' => {
-    const { partial } = getExactAndPartialPoints(sesion);
+    const { partial } = getExactAndPartialPoints(sesion, season.year);
     if (realTop5[idx] && pick === realTop5[idx]) return 'exact';
     if (partial > 0 && realTop5.includes(pick)) return 'partial';
     return 'miss';

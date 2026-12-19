@@ -3,6 +3,7 @@ import {
   Award,
   BookOpen,
   ClipboardList,
+  Crown,
   Edit3,
   Eye,
   EyeOff,
@@ -18,7 +19,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { makeResultKey } from './domain/constants';
+import { AVAILABLE_YEARS, makeResultKey } from './domain/constants';
 import { DEFAULT_TRANSLATIONS, mergeTranslations, translateKey, translateSession } from './domain/i18n';
 import { computeRanking, scoreAllPredictions } from './domain/scoring';
 import type {
@@ -69,6 +70,7 @@ import {
 import { PilotCodeBadge } from './components/DriverBadge';
 import { LeaguesPanel } from './components/LeaguesPanel';
 import { OnboardingModal } from './components/OnboardingModal';
+import { PalmaresView } from './components/PalmaresView';
 import { PredictionBuilder } from './components/PredictionBuilder';
 import { StandingsView } from './components/StandingsView';
 
@@ -80,6 +82,7 @@ type TabId =
   | 'awards'
   | 'heatmap'
   | 'history'
+  | 'palmares'
   | 'leagues'
   | 'rules'
   | 'admin';
@@ -342,7 +345,7 @@ export default function App() {
 
   const scored = useMemo(() => {
     if (!effectiveSeason) return [];
-    return scoreAllPredictions(allBets, effectiveSeason.results);
+    return scoreAllPredictions(allBets, effectiveSeason.results, effectiveSeason.year);
   }, [allBets, effectiveSeason]);
 
   const ranking = useMemo(() => {
@@ -507,6 +510,7 @@ export default function App() {
     { id: 'awards', label: t('tab_awards'), icon: <Award className="w-4 h-4" /> },
     { id: 'heatmap', label: t('tab_heatmap'), icon: <Flame className="w-4 h-4" /> },
     { id: 'history', label: t('tab_history'), icon: <ClipboardList className="w-4 h-4" /> },
+    { id: 'palmares', label: t('tab_palmares'), icon: <Crown className="w-4 h-4" /> },
     { id: 'leagues', label: t('tab_leagues'), icon: <Users className="w-4 h-4" /> },
     { id: 'rules', label: t('tab_rules'), icon: <BookOpen className="w-4 h-4" /> },
     ...(profile?.isSuperAdmin
@@ -573,6 +577,18 @@ export default function App() {
                   ))}
                 </select>
               )}
+              <select
+                value={year}
+                onChange={(e) => setYear(Number(e.target.value))}
+                aria-label="Temporada"
+                className="bg-[#121217] border border-white/12 rounded-md px-2 py-0.5 font-mono-f1 text-xs font-semibold text-white outline-none cursor-pointer"
+              >
+                {AVAILABLE_YEARS.map((yr) => (
+                  <option key={yr} value={yr} className="bg-[#121217]">
+                    {yr === 2027 ? '2027 (Próx.)' : yr}
+                  </option>
+                ))}
+              </select>
               {activeLeague && (
                 <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-zinc-500">
                   {activeLeague.parcFerme ? (
@@ -765,6 +781,17 @@ export default function App() {
                 sessionBets={normalizedSessionBets}
                 t={t}
                 translateSession={trSession}
+              />
+            )}
+
+            {activeTab === 'palmares' && (
+              <PalmaresView
+                league={activeLeague}
+                activeYear={year}
+                onSelectYear={(yr, goTab) => {
+                  setYear(yr);
+                  if (goTab) setActiveTab(goTab);
+                }}
               />
             )}
 

@@ -73,6 +73,16 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
     nextUpcomingSession?.sesion ?? 'Clasificación'
   );
 
+  // Reset GP/session cleanly whenever the user switches season (e.g. 2026 -> 2027)
+  useEffect(() => {
+    const nextSes =
+      season.sessions.find((s) => Date.parse(s.lockAtUtc || s.dateStartUtc) > Date.now()) ??
+      season.sessions[season.sessions.length - 1] ??
+      null;
+    setSelectedGp(nextSes?.gp ?? season.calendar[0] ?? '');
+    setSelectedSession(nextSes?.sesion ?? 'Clasificación');
+  }, [season.year]);
+
   const [picks, setPicks] = useState<[string, string, string, string, string]>([
     '',
     '',
