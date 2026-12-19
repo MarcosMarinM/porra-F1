@@ -4,13 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/firebase-v2
+      - main
 
 jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
-    # Solo se ejecuta si ya has configurado el secreto de Firebase Hosting
-    if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,10 +22,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run unit tests
-        run: npm test
+      - name: Typecheck & unit tests
+        run: npm run typecheck && npm test
+
+      - name: Check Firebase deploy secrets
+        id: check_secrets
+        env:
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
+          HAS_WEB: ${{ secrets.VITE_FIREBASE_API_KEY != '' }}
+          HAS_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID != '' }}
+        run: |
+          if [ "$HAS_SA" = "true" ] && [ "$HAS_WEB" = "true" ] && [ "$HAS_PROJECT" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Hosting deploy: configure FIREBASE_SERVICE_ACCOUNT_JSON and VITE_FIREBASE_* secrets to enable automatic deploys on push."
+          fi
 
       - name: Build production bundle
+        if: steps.check_secrets.outputs.ready == 'true'
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -36,10 +49,10 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_SUPER_ADMIN_EMAILS: ${{ secrets.SUPER_ADMIN_EMAILS }}
-          VITE_DEFAULT_YEAR: ${{ vars.F1_YEAR || '2026' }}
         run: npm run build
 
       - name: Deploy to Firebase Hosting (Live)
+        if: steps.check_secrets.outputs.ready == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
