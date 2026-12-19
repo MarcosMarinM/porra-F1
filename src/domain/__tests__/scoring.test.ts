@@ -11,7 +11,7 @@ import {
   hasDuplicateTop5,
   scoreAllPredictions,
 } from '../scoring';
-import { isValidPilotCode, makeResultKey } from '../constants';
+import { canLeagueUseSimilarityRule, isValidPilotCode, makeResultKey } from '../constants';
 import { DEFAULT_TRANSLATIONS, translateKey } from '../i18n';
 import type { GlobalLeagueStandingDoc, PredictionEntry, SessionResult } from '../types';
 
@@ -583,10 +583,18 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     }
 
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ca', { year: 2028 })).toBe(
-      'Classificació Global · 2028'
+      'Classificació global · 2028'
     );
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ext', { year: 2028 })).toBe(
-      'Clasificación Global · 2028'
+      'Clasificación global · 2028'
     );
+  });
+
+  it('canLeagueUseSimilarityRule: bloquea la regla del 75 % en ligas con >10 personas o públicas', () => {
+    expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 3 })).toBe(true);
+    expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 10 })).toBe(true);
+    expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 11, memberCount: 3 })).toBe(false);
+    expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 11 })).toBe(false);
+    expect(canLeagueUseSimilarityRule({ visibility: 'public', maxPlayers: null, memberCount: 3 })).toBe(false);
   });
 });

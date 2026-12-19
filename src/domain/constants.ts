@@ -207,6 +207,26 @@ export function generateInviteCode(): string {
   return `${out.slice(0, 3)}-${out.slice(3)}`;
 }
 
+export const MAX_PLAYERS_FOR_SIMILARITY_RULE = 10;
+
+export function canLeagueUseSimilarityRule(league: {
+  visibility: 'private' | 'public';
+  maxPlayers: number | null;
+  memberCount?: number;
+}): boolean {
+  if (league.visibility !== 'private') return false;
+  if (league.maxPlayers === null || league.maxPlayers > MAX_PLAYERS_FOR_SIMILARITY_RULE) {
+    return false;
+  }
+  if (
+    typeof league.memberCount === 'number' &&
+    league.memberCount > MAX_PLAYERS_FOR_SIMILARITY_RULE
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function isValidPilotCode(code: string): boolean {
   return /^[A-Z]{3}$/.test(code);
 }

@@ -63,7 +63,6 @@ interface PilotCodeBadgeProps {
 export const PilotCodeBadge: React.FC<PilotCodeBadgeProps> = ({
   code,
   accentColor = '#E10600',
-  photoURL,
   highlight = false,
   size = 'md',
 }) => {
@@ -81,14 +80,6 @@ export const PilotCodeBadge: React.FC<PilotCodeBadgeProps> = ({
       } ${sz}`}
       style={{ borderLeft: `3px solid ${accentColor}` }}
     >
-      {photoURL ? (
-        <img
-          src={photoURL}
-          alt={code || ''}
-          className="h-3.5 w-3.5 rounded-full object-cover"
-          referrerPolicy="no-referrer"
-        />
-      ) : null}
       <span>{(code || '???').toUpperCase()}</span>
     </span>
   );

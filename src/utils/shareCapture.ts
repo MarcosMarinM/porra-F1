@@ -7,7 +7,7 @@ import { toBlob, toPng } from 'html-to-image';
 export async function shareOrDownloadElement(
   element: HTMLElement | null,
   filename: string,
-  shareTitle = 'La Carrera Más Surrealist · F1'
+  shareTitle = 'La carrera más surrealist · F1'
 ): Promise<'shared' | 'downloaded'> {
   if (!element) throw new Error('Elemento de captura no encontrado');
 

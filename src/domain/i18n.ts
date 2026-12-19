@@ -26,9 +26,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'LA CARRERA MÁS SURREALIST',
   },
   app_tagline: {
-    es: 'Porra de Fórmula 1 con ligas públicas y privadas, Parque Cerrado y puntuación oficial de OpenF1.',
-    ca: "Porra de Fórmula 1 amb lligues públiques i privades, Parc Tancat i puntuació oficial d'OpenF1.",
-    ext: "Porra de Fórmula 1 con ligas públicas y privás, Parqui Cerrau y puntuación oficial d'OpenF1.",
+    es: 'Porra de Fórmula 1 con ligas públicas y privadas, parque cerrado y puntuación oficial de OpenF1.',
+    ca: "Porra de Fórmula 1 amb lligues públiques i privades, parc tancat i puntuació oficial d'OpenF1.",
+    ext: "Porra de Fórmula 1 con ligas públicas y privás, parqui cerrau y puntuación oficial d'OpenF1.",
   },
   panel_title: { es: 'Panel de control', ca: 'Panell de control', ext: 'Panel de control' },
   code_label: { es: 'Código', ca: 'Codi', ext: 'Códigu' },
@@ -51,11 +51,11 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Cargandu telemetría F1...',
   },
   demo_mode_notice: {
-    es: 'Modo Demo Local activo (sin .env de Firebase).',
-    ca: 'Mode Demo Local actiu (sense .env de Firebase).',
-    ext: 'Modu Demo Local ativu (sin .env de Firebase).',
+    es: 'Modo demo local activo (sin .env de Firebase).',
+    ca: 'Mode demo local actiu (sense .env de Firebase).',
+    ext: 'Modu demo local ativu (sin .env de Firebase).',
   },
-  demo_ribbon_title: { es: 'Modo Demo Local', ca: 'Mode Demo Local', ext: 'Modu Demo Local' },
+  demo_ribbon_title: { es: 'Modo demo local', ca: 'Mode demo local', ext: 'Modu demo local' },
   demo_ribbon_text: {
     es: 'Todo funciona en tu navegador. Añade tu .env de Firebase Spark para activar producción.',
     ca: 'Tot funciona al teu navegador. Afegeix el teu .env de Firebase Spark per activar producció.',
@@ -143,7 +143,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
 
   /* --- SESSIONS & POSITIONS --- */
   new_porra: { es: 'Nueva porra', ca: 'Nova porra', ext: 'Nueva porra' },
-  gp_label: { es: 'Gran Premio', ca: 'Gran Premi', ext: 'Gran Premiu' },
+  gp_label: { es: 'Gran premio', ca: 'Gran premi', ext: 'Gran premiu' },
   session_label: { es: 'Sesión', ca: 'Sessió', ext: 'Sesión' },
   session_sprint_quali: {
     es: 'Clasificación del esprint',
@@ -159,7 +159,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   pos_3: { es: '3º', ca: '3r', ext: '3u' },
   pos_4: { es: '4º', ca: '4t', ext: '4u' },
   pos_5: { es: '5º', ca: '5è', ext: '5u' },
-  extras_label: { es: 'Extras de Carrera', ca: 'Extres de Cursa', ext: 'Estras de Carrera' },
+  extras_label: { es: 'Extras de carrera', ca: 'Extres de cursa', ext: 'Estras de carrera' },
   fast_lap: { es: 'Vuelta rápida', ca: 'Volta ràpida', ext: 'Güelta rápida' },
   mazepin_prize: { es: 'Premio Mazepin', ca: 'Premi Mazepin', ext: 'Premiu Mazepin' },
   submit_btn: { es: 'ENVIAR PORRA', ca: 'ENVIAR PORRA', ext: 'ENVIAL PORRA' },
@@ -230,7 +230,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ca: 'Per enviar pronòstics primer uneix-te o crea una lliga.',
     ext: 'Pa envial pronósticus primeru úneti o crea una liga.',
   },
-  go_to_leagues: { es: 'Ir a Ligas', ca: 'Anar a Lligues', ext: 'Il a Ligas' },
+  go_to_leagues: { es: 'Ir a ligas', ca: 'Anar a lligues', ext: 'Il a ligas' },
   lock_at_official_start: {
     es: '{session} · Cierre al inicio oficial',
     ca: "{session} · Tancament a l'inici oficial",
@@ -265,8 +265,8 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   grid_year: { es: 'Parrilla {year}', ca: 'Graella {year}', ext: 'Parrilla {year}' },
   session_closed_short: { es: 'Sesión cerrada', ca: 'Sessió tancada', ext: 'Sesión cerrá' },
-  picking_vr: { es: 'Eligiendo Vuelta rápida', ca: 'Triant Volta ràpida', ext: 'Eligiendu Güelta rápida' },
-  picking_maz: { es: 'Eligiendo Premio Mazepin', ca: 'Triant Premi Mazepin', ext: 'Eligiendu Premiu Mazepin' },
+  picking_vr: { es: 'Eligiendo vuelta rápida', ca: 'Triant volta ràpida', ext: 'Eligiendu güelta rápida' },
+  picking_maz: { es: 'Eligiendo premio Mazepin', ca: 'Triant premi Mazepin', ext: 'Eligiendu premiu Mazepin' },
   assigning_pos: { es: 'Asignando P{pos}', ca: 'Assignant P{pos}', ext: 'Asignandu P{pos}' },
   err_session_locked_submit: {
     es: 'Semáforo apagado: esta sesión ya comenzó y las porras están cerradas.',
@@ -289,7 +289,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   world_title: { es: 'Mundial', ca: 'Mundial', ext: 'Mundial' },
   analysis_title: { es: 'Análisis GP', ca: 'Anàlisi GP', ext: 'Análisis GP' },
   analysis_capture_prefix: { es: 'ANÁLISIS', ca: 'ANÀLISI', ext: 'ANÁLISIS' },
-  select_gp: { es: 'Seleccionar Gran Premio', ca: 'Seleccionar Gran Premi', ext: 'Selecional Gran Premiu' },
+  select_gp: { es: 'Seleccionar gran premio', ca: 'Seleccionar gran premi', ext: 'Selecional gran premiu' },
   scope_me: { es: 'Solo yo', ca: 'Només jo', ext: 'Solu yo' },
   scope_all: { es: 'Todos', ca: 'Tothom', ext: 'Tos' },
   col_rank: { es: '#', ca: '#', ext: '#' },
@@ -298,7 +298,7 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   col_pts: { es: 'PTS', ca: 'PTS', ext: 'PTS' },
   leader_abbr: { es: 'LDR', ca: 'LÍD', ext: 'LÍD' },
   tb_plenos: { es: 'Plenos', ca: 'Plens', ext: 'Plenus' },
-  tb_wins_race: { es: 'Vic. Car', ca: 'Vic. Cur', ext: 'Vic. Car' },
+  tb_wins_race: { es: 'Vic. car.', ca: 'Vic. cur.', ext: 'Vic. car.' },
   tb_wins_qs: { es: 'Vic. Q/S', ca: 'Vic. Q/S', ext: 'Vic. Q/S' },
   status_pending: { es: 'Pendiente', ca: 'Pendent', ext: 'Pendienti' },
   status_submitted: { es: 'Enviada', ca: 'Enviada', ext: 'Enviá' },
@@ -318,9 +318,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
 
   /* --- GLOBAL STANDINGS --- */
   global_title: {
-    es: 'Clasificación Global · {year}',
-    ca: 'Classificació Global · {year}',
-    ext: 'Clasificación Global · {year}',
+    es: 'Clasificación global · {year}',
+    ca: 'Classificació global · {year}',
+    ext: 'Clasificación global · {year}',
   },
   global_subtitle: {
     es: 'Ranking unificado con todas las ligas de la plataforma. Si un piloto compite en varias ligas, cuenta siempre su mejor resultado.',
@@ -354,9 +354,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   evo_gap: { es: 'Gap líder', ca: 'Dif. líder', ext: 'Dif. lídel' },
 
   h2h_need_two: {
-    es: 'Se necesitan al menos 2 pilotos en la liga para el comparador Cara a Cara.',
-    ca: 'Es necessiten almenys 2 pilots a la lliga per al comparador Cara a Cara.',
-    ext: 'Se necesitan al menus 2 pilotus en la liga pal comparaol Cara a Cara.',
+    es: 'Se necesitan al menos 2 pilotos en la liga para el comparador cara a cara.',
+    ca: 'Es necessiten almenys 2 pilots a la lliga per al comparador cara a cara.',
+    ext: 'Se necesitan al menus 2 pilotus en la liga pal comparaol cara a cara.',
   },
   h2h_choose_distinct: {
     es: 'Elige dos pilotos distintos.',
@@ -438,9 +438,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: "Aquí s'esplica cómu se dan los puntus en cá una de las sesionis del fin de semana. Alcuérdati de que pa acertal la posición esata, el pilotu de tu porra ebi coinciil esatamenti con la posición final real. El semiaciertu se da cuandu tu pilotu puntúa en el top-5, peru en un puestu distintu al que predijisti.",
   },
   rule_race: {
-    es: '6 puntos por posición exacta · 2 puntos por semiacierto · +3 puntos Premio Mazepin · +1 punto Vuelta rápida',
-    ca: '6 punts per posició exacta · 2 punts per encert parcial · +3 punts Premi Mazepin · +1 punt Volta ràpida',
-    ext: '6 puntus por posición esata · 2 puntus por semiaciertu · +3 puntus Premiu Mazepin · +1 puntu Güelta rápida',
+    es: '6 puntos por posición exacta · 2 puntos por semiacierto · +3 puntos premio Mazepin · +1 punto vuelta rápida',
+    ca: '6 punts per posició exacta · 2 punts per encert parcial · +3 punts premi Mazepin · +1 punt volta ràpida',
+    ext: '6 puntus por posición esata · 2 puntus por semiaciertu · +3 puntus premiu Mazepin · +1 puntu güelta rápida',
   },
   rule_quali: {
     es: '3 puntos por posición exacta · 1 punto por semiacierto',
@@ -468,39 +468,39 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Criterius de desempati',
   },
   rules_tb_1: {
-    es: 'Más plenos en Carrera (5 posiciones exactas)',
-    ca: 'Més plens en Cursa (5 posicions exactes)',
-    ext: 'Más plenus en Carrera (5 posicionis esatas)',
+    es: 'Más plenos en carrera (5 posiciones exactas)',
+    ca: 'Més plens en cursa (5 posicions exactes)',
+    ext: 'Más plenus en carrera (5 posicionis esatas)',
   },
   rules_tb_2: {
-    es: 'Más victorias de sesión en Carrera',
-    ca: 'Més victòries de sessió en Cursa',
-    ext: 'Más vitorias de sesión en Carrera',
+    es: 'Más victorias de sesión en carrera',
+    ca: 'Més victòries de sessió en cursa',
+    ext: 'Más vitorias de sesión en carrera',
   },
   rules_tb_3: {
-    es: 'Más victorias en Clasificación',
-    ca: 'Més victòries en Classificació',
-    ext: 'Más vitorias en Clasificación',
+    es: 'Más victorias en clasificación',
+    ca: 'Més victòries en classificació',
+    ext: 'Más vitorias en clasificación',
   },
   rules_tb_4: {
-    es: 'Más victorias en Esprint',
-    ca: 'Més victòries en Esprint',
-    ext: 'Más vitorias en Esprint',
+    es: 'Más victorias en esprint',
+    ca: 'Més victòries en esprint',
+    ext: 'Más vitorias en esprint',
   },
   rules_tb_5: {
-    es: 'Más victorias en Clasificación del Esprint',
-    ca: "Més victòries en Classificació de l'Esprint",
-    ext: 'Más vitorias en Clasificación del Esprint',
+    es: 'Más victorias en clasificación del esprint',
+    ca: "Més victòries en classificació de l'esprint",
+    ext: 'Más vitorias en clasificación del esprint',
   },
   rules_tb_6: {
-    es: 'Más aciertos en Premio Mazepin',
-    ca: 'Més encerts en Premi Mazepin',
-    ext: 'Más aciertus en Premiu Mazepin',
+    es: 'Más aciertos en premio Mazepin',
+    ca: 'Més encerts en premi Mazepin',
+    ext: 'Más aciertus en premiu Mazepin',
   },
   rules_tb_7: {
-    es: 'Más aciertos en Vuelta Rápida (si persiste → ex-aequo)',
-    ca: 'Més encerts en Volta Ràpida (si persisteix → ex-aequo)',
-    ext: 'Más aciertus en Güelta Rápida (si sigui igual → ex-aequo)',
+    es: 'Más aciertos en vuelta rápida (si persiste → ex-aequo)',
+    ca: 'Més encerts en volta ràpida (si persisteix → ex-aequo)',
+    ext: 'Más aciertus en güelta rápida (si sigui igual → ex-aequo)',
   },
   rules_lock_visibility_title: {
     es: 'Cierre y visibilidad',
@@ -515,11 +515,11 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   rules_anticopy_label: { es: 'Anti-copia 75 %:', ca: 'Anticòpia 75 %:', ext: 'Anti-copia 75 %:' },
   rules_anticopy_desc: {
-    es: 'máximo 5/7 coincidencias en Carrera y 3/5 en el resto de sesiones cuando la liga lo activa.',
-    ca: 'màxim 5/7 coincidències en Cursa i 3/5 a la resta de sessions quan la lliga ho activa.',
-    ext: 'másimu 5/7 coincidencias en Carrera y 3/5 en el restu de sesionis cuandu la liga lo ativa.',
+    es: 'máximo 5/7 coincidencias en carrera y 3/5 en el resto de sesiones cuando la liga lo activa (solo ligas privadas de hasta 10 pilotos).',
+    ca: 'màxim 5/7 coincidències en cursa i 3/5 a la resta de sessions quan la lliga ho activa (només lligues privades de fins a 10 pilots).',
+    ext: 'másimu 5/7 coincidencias en carrera y 3/5 en el restu de sesionis cuandu la liga lo ativa (namás ligas privás de hasta 10 pilotus).',
   },
-  rules_parc_ferme_label: { es: 'Parque Cerrado:', ca: 'Parc Tancat:', ext: 'Parqui Cerrau:' },
+  rules_parc_ferme_label: { es: 'Parque cerrado:', ca: 'Parc tancat:', ext: 'Parqui cerrau:' },
   rules_parc_ferme_desc: {
     es: 'si el administrador de la liga lo activa, los pronósticos rivales solo se revelan al empezar la sesión.',
     ca: "si l'administrador de la lliga ho activa, els pronòstics rivals només es revelen en començar la sessió.",
@@ -538,9 +538,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Cargandu el estorial completu de temporás...',
   },
   palmares_next_open_title: {
-    es: 'Temporada {year} abierta · {count} Grandes Premios disponibles',
-    ca: 'Temporada {year} oberta · {count} Grans Premis disponibles',
-    ext: 'Temporá {year} abierta · {count} Grandis Premius disponiblis',
+    es: 'Temporada {year} abierta · {count} grandes premios disponibles',
+    ca: 'Temporada {year} oberta · {count} grans premis disponibles',
+    ext: 'Temporá {year} abierta · {count} grandis premius disponiblis',
   },
   palmares_next_open_desc: {
     es: 'Calendario oficial de OpenF1 cargado. Ya puedes enviar tus pronósticos anticipados.',
@@ -586,9 +586,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   create_league_title: { es: 'Crear nueva liga', ca: 'Crear nova lliga', ext: 'Creal nueva liga' },
   league_name_label: { es: 'Nombre de la liga', ca: 'Nom de la lliga', ext: 'Nombri de la liga' },
   league_name_placeholder: {
-    es: 'Ej. Porra Paddock {year}',
-    ca: 'Ex. Porra Pàdoc {year}',
-    ext: 'Ej. Porra Paddock {year}',
+    es: 'Ej. Porra paddock {year}',
+    ca: 'Ex. Porra pàdoc {year}',
+    ext: 'Ej. Porra paddock {year}',
   },
   league_desc_label: { es: 'Descripción', ca: 'Descripció', ext: 'Descrición' },
   optional_label: { es: '(opcional)', ca: '(opcional)', ext: '(ocional)' },
@@ -620,20 +620,25 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Visibiliá antis del empiçu de sesión',
   },
   league_presession_pf_desc: {
-    es: 'Parque Cerrado: las porras rivales quedan ocultas hasta la hora oficial de inicio.',
-    ca: "Parc Tancat: les porres rivals queden ocultes fins a l'hora oficial d'inici.",
-    ext: 'Parqui Cerrau: las porras rivalis quean ocultas hasta la hora oficial d’empiçu.',
+    es: 'Parque cerrado: las porras rivales quedan ocultas hasta la hora oficial de inicio.',
+    ca: "Parc tancat: les porres rivals queden ocultes fins a l'hora oficial d'inici.",
+    ext: 'Parqui cerrau: las porras rivalis quean ocultas hasta la hora oficial d’empiçu.',
   },
   league_presession_open_desc: {
-    es: 'Porras Abiertas: los pronósticos enviados se muestran al instante en el historial.',
-    ca: "Porres Obertes: els pronòstics enviats es mostren a l'instant a l'historial.",
-    ext: 'Porras Abiertas: los pronósticus enviaus se muestran al istanti en el estorial.',
+    es: 'Porras abiertas: los pronósticos enviados se muestran al instante en el historial.',
+    ca: "Porres obertes: els pronòstics enviats es mostren a l'instant a l'historial.",
+    ext: 'Porras abiertas: los pronósticus enviaus se muestran al istanti en el estorial.',
   },
   league_anticopy_title: { es: 'Regla anti-copia del 75 %', ca: 'Regla anticòpia del 75 %', ext: 'Regla anti-copia del 75 %' },
   league_anticopy_desc: {
     es: 'Impide enviar una porra con un 75 % o más de coincidencias con otro jugador de la liga.',
     ca: 'Impedeix enviar una porra amb un 75 % o més de coincidències amb un altre jugador de la lliga.',
     ext: 'Impíi envial una porra con un 75 % o más de coincidencias con otru jugaol de la liga.',
+  },
+  league_anticopy_limit_desc: {
+    es: 'No disponible en ligas de más de 10 jugadores o públicas.',
+    ca: 'No disponible en lligues de més de 10 jugadors o públiques.',
+    ext: 'No disponibli en ligas de más de 10 jugaolis o públicas.',
   },
   league_spectators_title: {
     es: 'Permitir espectadores invitados',
@@ -697,9 +702,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   league_presession_short: { es: 'Visibilidad pre-sesión', ca: 'Visibilitat presessió', ext: 'Visibiliá pre-sesión' },
   league_presession_switch_desc: {
-    es: 'Cambia entre Parque Cerrado y Porras Abiertas en cualquier momento.',
-    ca: 'Canvia entre Parc Tancat i Porres Obertes en qualsevol moment.',
-    ext: 'Cambia entri Parqui Cerrau y Porras Abiertas en cualquier momentu.',
+    es: 'Cambia entre parque cerrado y porras abiertas en cualquier momento.',
+    ca: 'Canvia entre parc tancat i porres obertes en qualsevol moment.',
+    ext: 'Cambia entri parqui cerrau y porras abiertas en cualquier momentu.',
   },
   league_anticopy_short_desc: {
     es: 'Bloquea pronósticos demasiado parecidos a los ya enviados.',
@@ -851,9 +856,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
   },
   admin_download_json: { es: 'Descargar JSON', ca: 'Descarregar JSON', ext: 'Descargal JSON' },
   admin_overrides_title: {
-    es: 'Overrides manuales (Mazepin, Vuelta Rápida y sanciones FIA)',
-    ca: 'Correccions manuals (Mazepin, Volta Ràpida i sancions FIA)',
-    ext: 'Ajustis manualis (Mazepin, Güelta Rápida y sancionis FIA)',
+    es: 'Overrides manuales (Mazepin, vuelta rápida y sanciones FIA)',
+    ca: 'Correccions manuals (Mazepin, volta ràpida i sancions FIA)',
+    ext: 'Ajustis manualis (Mazepin, güelta rápida y sancionis FIA)',
   },
   admin_top5_label: {
     es: 'Top-5 oficial (5 códigos separados por coma)',
@@ -875,9 +880,9 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
 
   /* --- ERROR BOUNDARY --- */
   error_red_flag: {
-    es: '🚩 Bandera Roja · Error de interfaz',
-    ca: '🚩 Bandera Vermella · Error d’interfície',
-    ext: '🚩 Bandera Roja · Error d’interfaz',
+    es: '🚩 Bandera roja · Error de interfaz',
+    ca: '🚩 Bandera vermella · Error d’interfície',
+    ext: '🚩 Bandera roja · Error d’interfaz',
   },
   error_render_title: {
     es: 'Algo falló al renderizar la pantalla',
@@ -918,12 +923,12 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Estás comu espetaol. Inicia sesión con Google y úneti a una liga pa envial pronósticus.',
   },
   screenshot_btn: { es: 'Compartir', ca: 'Compartir', ext: 'Compartil' },
-  parc_ferme_badge: { es: 'Parque Cerrado', ca: 'Parc Tancat', ext: 'Parqui Cerrau' },
-  open_bets_badge: { es: 'Porras Abiertas', ca: 'Porres Obertes', ext: 'Porras Abiertas' },
+  parc_ferme_badge: { es: 'Parque cerrado', ca: 'Parc tancat', ext: 'Parqui cerrau' },
+  open_bets_badge: { es: 'Porras abiertas', ca: 'Porres obertes', ext: 'Porras abiertas' },
   session_locked: {
-    es: 'Sesión cerrada (Semáforo apagado)',
-    ca: 'Sessió tancada (Semàfor apagat)',
-    ext: 'Sesión cerrá (Semáforu apagau)',
+    es: 'Sesión cerrada (semáforo apagado)',
+    ca: 'Sessió tancada (semàfor apagat)',
+    ext: 'Sesión cerrá (semáforu apagau)',
   },
   parc_ferme_hidden: {
     es: 'PARQUE CERRADO ACTIVO · Las predicciones de los rivales se revelarán automáticamente al inicio de la sesión.',

@@ -15,6 +15,9 @@ rules_version = '2';
 //
 // Collection: leagues/{leagueId}
 //   League metadata, membership (memberIds, members, memberCount), and settings.
+//   Business invariant: similarityRuleEnabled == true (75% anti-copying rule) is ONLY
+//   allowed when visibility == 'private', maxPlayers is int (2..10), memberCount is int
+//   (0..10), and memberIds.size() <= 10.
 //   Subcollection: leagues/{leagueId}/session_bets/{sessionId}
 //     Per-session prediction entries map keyed by uid.
 //
@@ -90,6 +93,27 @@ service cloud.firestore {
         && entry.p4 != entry.p5;
     }
 
+    function isValidSimilaritySetting(data) {
+      return !('similarityRuleEnabled' in data)
+        || data.similarityRuleEnabled == false
+        || (
+          data.similarityRuleEnabled == true
+          && 'visibility' in data
+          && data.visibility == 'private'
+          && 'maxPlayers' in data
+          && data.maxPlayers is int
+          && data.maxPlayers >= 2
+          && data.maxPlayers <= 10
+          && 'memberCount' in data
+          && data.memberCount is int
+          && data.memberCount >= 0
+          && data.memberCount <= 10
+          && 'memberIds' in data
+          && data.memberIds is list
+          && data.memberIds.size() <= 10
+        );
+    }
+
     function isValidGlobalStanding(data, docId) {
       return data.keys().hasAll([
           'docId', 'year', 'leagueId', 'leagueName', 'visibility', 'rows', 'updatedAt'
@@ -158,19 +182,33 @@ service cloud.firestore {
           || (request.resource.data.maxPlayers is int && request.resource.data.maxPlayers >= 2 && request.resource.data.maxPlayers <= 100)
         )
         && request.resource.data.parcFerme is bool
+        && request.resource.data.similarityRuleEnabled is bool
+        && isValidSimilaritySetting(request.resource.data)
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 60;
 
       allow update: if isSignedIn() && (
         // 1. League Admin or Super-Admin can manage league settings & members
-        resource.data.adminUid == request.auth.uid
-        || isSuperAdmin()
+        //    (enforces 75% anti-copying limit: private leagues with <= 10 players only)
+        (
+          (resource.data.adminUid == request.auth.uid || isSuperAdmin())
+          && isValidSimilaritySetting(request.resource.data)
+          && (!('similarityRuleEnabled' in resource.data) || ('similarityRuleEnabled' in request.resource.data && request.resource.data.similarityRuleEnabled is bool))
+        )
         // 2. New player joining the league (normal join enforcing maxPlayers)
         || (
           !(request.auth.uid in resource.data.memberIds)
           && request.auth.uid in request.resource.data.memberIds
-          && (resource.data.maxPlayers == null || resource.data.memberCount < resource.data.maxPlayers)
+          && resource.data.memberCount is int
+          && (
+            resource.data.maxPlayers == null
+            || (
+              resource.data.maxPlayers is int
+              && resource.data.memberCount < resource.data.maxPlayers
+              && resource.data.memberIds.size() < resource.data.maxPlayers
+            )
+          )
           && request.resource.data.memberCount == resource.data.memberCount + 1
           && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
           && request.resource.data.memberIds.hasAll(resource.data.memberIds)

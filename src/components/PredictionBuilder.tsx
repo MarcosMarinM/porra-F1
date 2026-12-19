@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  canLeagueUseSimilarityRule,
   getGpFlag,
   makeSessionDocId,
   SESSION_VALUES,
@@ -167,7 +168,15 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
   const isMember = Boolean(user && league && league.memberIds.includes(user.uid));
 
   const similarityStatus = useMemo(() => {
-    if (!league || !league.similarityRuleEnabled || !user || !currentBetDoc) return null;
+    if (
+      !league ||
+      !league.similarityRuleEnabled ||
+      !canLeagueUseSimilarityRule(league) ||
+      !user ||
+      !currentBetDoc
+    ) {
+      return null;
+    }
     const others = Object.values(currentBetDoc.entries).filter((e) => e.uid !== user.uid);
     if (others.length === 0) return null;
     return evaluateSimilarity(
@@ -377,11 +386,13 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
               {t('your_prediction_top5', { top5: t('top5_label') })}
             </h3>
-            {!isLocked && picks.some(Boolean) && (
+            {!isLocked && (picks.some(Boolean) || vr || maz) && (
               <button
                 type="button"
                 onClick={() => {
                   setPicks(['', '', '', '', '']);
+                  setVr('');
+                  setMaz('');
                   setActiveSlot(0);
                 }}
                 className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-white cursor-pointer"
@@ -406,7 +417,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   style={focused ? { boxShadow: 'inset 3px 0 0 #e10600' } : undefined}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-6 font-mono-f1 text-xs font-bold text-zinc-400">
+                    <span className="w-8 font-mono-f1 text-xs font-bold text-zinc-400">
                       P{idx + 1}
                     </span>
                     {drv ? (
@@ -463,12 +474,12 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
               );
             })}
 
-            {/* Extras for Race */}
+            {/* Extras for Race — left-aligned identically to P1..P5 */}
             {isRace && (
               <>
                 <div
                   onClick={() => !isLocked && setActiveSlot(5)}
-                  className={`px-4 py-3 flex items-center justify-between gap-2 ${
+                  className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                     isLocked ? 'cursor-default' : 'cursor-pointer'
                   } ${activeSlot === 5 && !isLocked ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'}`}
                   style={
@@ -477,19 +488,47 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                       : undefined
                   }
                 >
-                  <span className="text-xs font-semibold text-fuchsia-300">
-                    {t('fast_lap_pts')}
-                  </span>
-                  {vr ? (
-                    <DriverBadge acronym={vr} driversMap={driversMap} variant="vr" />
-                  ) : (
-                    <span className="text-xs text-zinc-500">{t('not_chosen')}</span>
-                  )}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 font-mono-f1 text-xs font-bold text-fuchsia-400">
+                      VR
+                    </span>
+                    {vr ? (
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <DriverBadge acronym={vr} driversMap={driversMap} variant="vr" />
+                        <span className="text-sm text-zinc-200 truncate">
+                          {driversMap[vr]?.fullName ?? vr}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-zinc-500">
+                        {activeSlot === 5 && !isLocked
+                          ? t('select_driver_grid_hint')
+                          : t('fast_lap_pts')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono-f1 text-[11px] text-fuchsia-300/80">+1</span>
+                    {!isLocked && vr && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVr('');
+                          setActiveSlot(5);
+                        }}
+                        className="p-1 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div
                   onClick={() => !isLocked && setActiveSlot(6)}
-                  className={`px-4 py-3 flex items-center justify-between gap-2 ${
+                  className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                     isLocked ? 'cursor-default' : 'cursor-pointer'
                   } ${activeSlot === 6 && !isLocked ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'}`}
                   style={
@@ -498,14 +537,42 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                       : undefined
                   }
                 >
-                  <span className="text-xs font-semibold text-amber-300">
-                    {t('mazepin_pts')}
-                  </span>
-                  {maz ? (
-                    <DriverBadge acronym={maz} driversMap={driversMap} variant="maz" />
-                  ) : (
-                    <span className="text-xs text-zinc-500">{t('not_chosen')}</span>
-                  )}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 font-mono-f1 text-xs font-bold text-amber-400">
+                      MAZ
+                    </span>
+                    {maz ? (
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <DriverBadge acronym={maz} driversMap={driversMap} variant="maz" />
+                        <span className="text-sm text-zinc-200 truncate">
+                          {driversMap[maz]?.fullName ?? maz}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-zinc-500">
+                        {activeSlot === 6 && !isLocked
+                          ? t('select_driver_grid_hint')
+                          : t('mazepin_pts')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono-f1 text-[11px] text-amber-300/80">+3</span>
+                    {!isLocked && maz && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMaz('');
+                          setActiveSlot(6);
+                        }}
+                        className="p-1 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </>
             )}
