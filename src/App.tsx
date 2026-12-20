@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -19,6 +19,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { getAvailableYears, makeResultKey } from './domain/constants';
 import {
@@ -129,9 +130,14 @@ export default function App() {
     const hash = window.location.hash.toLowerCase();
     return params.get('privacy') === '1' || hash === '#privacy' || hash === '#privacidad';
   });
-  const [activeLeagueId, setActiveLeagueId] = useState<string | null>(
-    () => localStorage.getItem('porra_f1_league') || null
+  const [myActiveLeagueId, setMyActiveLeagueId] = useState<string | null>(
+    () => localStorage.getItem('porra_f1_my_league') || localStorage.getItem('porra_f1_league') || null
   );
+  const [inspectedLeagueId, setInspectedLeagueId] = useState<string | null>(null);
+  const [leaguesLoadedFor, setLeaguesLoadedFor] = useState<string | null>(null);
+  const [joiningInspected, setJoiningInspected] = useState(false);
+  const initialLandingDoneRef = useRef(false);
+  const currentLeagueOwnerKey = profile?.uid ?? '__guest__';
   const [sessionBets, setSessionBets] = useState<SessionBetsDoc[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>('standings');
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => {
@@ -180,6 +186,7 @@ export default function App() {
       setAuthLoaded(true);
       if (u) {
         setGuestMode(false);
+        setProfileChecked(false);
         try {
           const prof = await getUserProfile(u.uid);
           setProfile(prof);
@@ -286,8 +293,9 @@ export default function App() {
     return subscribeGlobalStandings(year, setGlobalStandingsDocs);
   }, [year]);
 
-  // Refresh leagues
+  // Refresh leagues (strictly separating member leagues from read-only external directory)
   const refreshLeagues = useCallback(async () => {
+    const ownerKey = profile?.uid ?? '__guest__';
     const { myLeagues: mine, allLeagues: all } = await listLeaguesForUser(
       profile?.uid ?? null,
       Boolean(profile?.isSuperAdmin)
@@ -295,22 +303,50 @@ export default function App() {
     setMyLeagues(mine);
     setAllLeagues(all);
 
-    const combined = [...mine, ...all.filter((a) => !mine.some((m) => m.id === a.id))];
-    if (combined.length > 0) {
-      setActiveLeagueId((prev) => {
-        if (prev && combined.some((l) => l.id === prev)) return prev;
-        return mine[0]?.id ?? all[0]?.id ?? null;
-      });
-    } else {
-      setActiveLeagueId(null);
-    }
+    setMyActiveLeagueId((prev) => {
+      if (prev && mine.some((l) => l.id === prev)) return prev;
+      return mine[0]?.id ?? null;
+    });
+    setInspectedLeagueId((prev) => {
+      if (!prev) return null;
+      if (mine.some((l) => l.id === prev)) return null;
+      return all.some((l) => l.id === prev) ? prev : null;
+    });
+    setLeaguesLoadedFor(ownerKey);
   }, [profile?.uid, profile?.isSuperAdmin]);
 
   useEffect(() => {
-    if (authLoaded) {
+    if (authLoaded && profileChecked) {
       refreshLeagues();
     }
-  }, [authLoaded, refreshLeagues]);
+  }, [authLoaded, profileChecked, refreshLeagues]);
+
+  // If a signed-in user (or guest) has no leagues on first load (and no invite pending), land on Leagues tab
+  useEffect(() => {
+    if (
+      !authLoaded ||
+      !profileChecked ||
+      leaguesLoadedFor !== currentLeagueOwnerKey ||
+      initialLandingDoneRef.current
+    ) {
+      return;
+    }
+    if (!guestMode && !profile) return;
+    initialLandingDoneRef.current = true;
+    if (myLeagues.length === 0 && !inspectedLeagueId && !pendingJoinCode) {
+      setActiveTab('leagues');
+    }
+  }, [
+    authLoaded,
+    profileChecked,
+    leaguesLoadedFor,
+    currentLeagueOwnerKey,
+    guestMode,
+    profile,
+    myLeagues.length,
+    inspectedLeagueId,
+    pendingJoinCode,
+  ]);
 
   // Handle ?join=CODE invite link automatically once user has a profile
   useEffect(() => {
@@ -332,30 +368,39 @@ export default function App() {
         }
         const joined = await joinLeague(league.id, profile, t, code);
         await refreshLeagues();
-        setActiveLeagueId(joined.id);
+        setInspectedLeagueId(null);
+        setMyActiveLeagueId(joined.id);
         setActiveTab('submit');
         setBannerMsg(t('joined_league_banner', { name: joined.name }));
       })
       .catch((err: unknown) => setBannerMsg((err as Error).message));
   }, [pendingJoinCode, profile, refreshLeagues, t]);
 
-  // Active league object
-  const activeLeague = useMemo(() => {
-    return (
-      myLeagues.find((l) => l.id === activeLeagueId) ??
-      allLeagues.find((l) => l.id === activeLeagueId) ??
-      myLeagues[0] ??
-      allLeagues[0] ??
-      null
-    );
-  }, [myLeagues, allLeagues, activeLeagueId]);
+  // Own active league (strictly member-only) vs temporary read-only inspected league
+  const myActiveLeague = useMemo(
+    () => myLeagues.find((l) => l.id === myActiveLeagueId) ?? myLeagues[0] ?? null,
+    [myLeagues, myActiveLeagueId]
+  );
 
-  // Keep activeLeagueId in localStorage
+  const inspectedLeague = useMemo(() => {
+    if (!inspectedLeagueId) return null;
+    if (myLeagues.some((l) => l.id === inspectedLeagueId)) return null;
+    return allLeagues.find((l) => l.id === inspectedLeagueId) ?? null;
+  }, [inspectedLeagueId, myLeagues, allLeagues]);
+
+  const activeLeague = inspectedLeague ?? myActiveLeague;
+  const isInspectingExternal = Boolean(inspectedLeague);
+
+  // Persist ONLY the user's own active league in localStorage (never external read-only leagues)
   useEffect(() => {
-    if (activeLeague?.id) {
-      localStorage.setItem('porra_f1_league', activeLeague.id);
+    if (leaguesLoadedFor !== currentLeagueOwnerKey) return;
+    if (myActiveLeague?.id) {
+      localStorage.setItem('porra_f1_my_league', myActiveLeague.id);
+    } else if (profile) {
+      localStorage.removeItem('porra_f1_my_league');
+      localStorage.removeItem('porra_f1_league');
     }
-  }, [activeLeague?.id]);
+  }, [myActiveLeague?.id, leaguesLoadedFor, currentLeagueOwnerKey, profile]);
 
   // Subscribe to session bets for active league
   useEffect(() => {
@@ -560,7 +605,10 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setGuestMode(true)}
+              onClick={() => {
+                setGuestMode(true);
+                setActiveTab('leagues');
+              }}
               className="w-full py-2.5 px-4 rounded-md border border-white/10 hover:border-white/25 text-zinc-300 hover:text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Eye className="w-4 h-4" />
@@ -621,10 +669,25 @@ export default function App() {
       : []),
   ];
 
-  const allAccessibleLeagues = [
-    ...myLeagues,
-    ...allLeagues.filter((p) => !myLeagues.some((m) => m.id === p.id)),
-  ];
+  const isLeagueScopedTab =
+    activeTab === 'submit' ||
+    activeTab === 'standings' ||
+    activeTab === 'evolution' ||
+    activeTab === 'h2h' ||
+    activeTab === 'awards' ||
+    activeTab === 'heatmap' ||
+    activeTab === 'history' ||
+    activeTab === 'palmares';
+
+  const openLeagueById = (leagueId: string, goStandings = true) => {
+    if (myLeagues.some((m) => m.id === leagueId)) {
+      setInspectedLeagueId(null);
+      setMyActiveLeagueId(leagueId);
+    } else {
+      setInspectedLeagueId(leagueId);
+    }
+    if (goStandings) setActiveTab('standings');
+  };
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -668,18 +731,60 @@ export default function App() {
               <h1 className="text-sm sm:text-base font-bold tracking-wide text-white leading-none">
                 {t('app_title')}
               </h1>
-              {allAccessibleLeagues.length > 0 && (
+              {isInspectingExternal && inspectedLeague ? (
+                <div className="inline-flex items-center gap-1.5 bg-[#121217] border border-amber-400/35 rounded-md pl-2 pr-1 py-0.5 text-xs">
+                  <Eye className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 shrink-0">
+                    {t('header_consulting_badge')}
+                  </span>
+                  <span className="text-zinc-100 font-medium truncate max-w-[160px]">
+                    {inspectedLeague.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedLeagueId(null)}
+                    className="p-0.5 rounded text-zinc-400 hover:text-white cursor-pointer"
+                    title={myActiveLeague ? t('back_to_my_league') : t('exit_inspection_btn')}
+                    aria-label={myActiveLeague ? t('back_to_my_league') : t('exit_inspection_btn')}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : myLeagues.length > 0 ? (
                 <select
-                  value={activeLeague?.id ?? ''}
-                  onChange={(e) => setActiveLeagueId(e.target.value)}
-                  className="bg-[#121217] border border-white/12 rounded-md px-2 py-0.5 text-xs font-medium text-zinc-200 outline-none cursor-pointer max-w-[200px]"
+                  value={myActiveLeague?.id ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '__explore__') {
+                      setActiveTab('leagues');
+                      return;
+                    }
+                    setInspectedLeagueId(null);
+                    setMyActiveLeagueId(val);
+                  }}
+                  aria-label={t('header_my_leagues_group')}
+                  className="bg-[#121217] border border-white/12 rounded-md px-2 py-0.5 text-xs font-medium text-zinc-200 outline-none cursor-pointer max-w-[210px]"
                 >
-                  {allAccessibleLeagues.map((l) => (
-                    <option key={l.id} value={l.id} className="bg-[#121217]">
-                      {l.name}
-                    </option>
-                  ))}
+                  <optgroup label={t('header_my_leagues_group')} className="bg-[#121217] text-zinc-400">
+                    {myLeagues.map((l) => (
+                      <option key={l.id} value={l.id} className="bg-[#121217] text-zinc-100">
+                        {l.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <option value="__explore__" className="bg-[#121217] text-zinc-400">
+                    {t('header_explore_other_leagues')}
+                  </option>
                 </select>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('leagues')}
+                  className="inline-flex items-center gap-1.5 bg-[#121217] border border-white/12 hover:border-white/25 rounded-md px-2.5 py-0.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{t('header_no_league')}</span>
+                </button>
               )}
               <select
                 value={year}
@@ -743,6 +848,9 @@ export default function App() {
                   type="button"
                   onClick={async () => {
                     await signOutUser();
+                    setInspectedLeagueId(null);
+                    setMyActiveLeagueId(null);
+                    initialLandingDoneRef.current = false;
                     setGuestMode(false);
                   }}
                   className="p-1.5 rounded text-zinc-500 hover:text-white transition-colors cursor-pointer"
@@ -758,7 +866,7 @@ export default function App() {
                 className="px-3 py-1.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Google</span>
+                <span>{t('sign_in_btn')}</span>
               </button>
             )}
           </div>
@@ -804,6 +912,61 @@ export default function App() {
           </div>
         )}
 
+        {isInspectingExternal && inspectedLeague && isLeagueScopedTab && (
+          <div className="f1-panel px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-zinc-300 min-w-0">
+              <Eye className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="leading-snug">
+                {t('inspecting_banner_text', { name: inspectedLeague.name })}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              {inspectedLeague.visibility === 'public' ? (
+                <button
+                  type="button"
+                  disabled={joiningInspected}
+                  onClick={async () => {
+                    if (!profile) {
+                      handleGoogleLogin(false);
+                      return;
+                    }
+                    setJoiningInspected(true);
+                    try {
+                      const joined = await joinLeague(inspectedLeague.id, profile, t);
+                      await refreshLeagues();
+                      setInspectedLeagueId(null);
+                      setMyActiveLeagueId(joined.id);
+                      setBannerMsg(t('joined_league_banner', { name: joined.name }));
+                    } catch (err: unknown) {
+                      setBannerMsg((err as Error).message);
+                    } finally {
+                      setJoiningInspected(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-md bg-white hover:bg-zinc-200 disabled:opacity-40 text-black font-semibold text-xs cursor-pointer"
+                >
+                  {t('join_this_league_btn')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('leagues')}
+                  className="px-3 py-1.5 rounded-md border border-white/15 hover:border-white/30 text-xs font-medium text-zinc-200 hover:text-white cursor-pointer"
+                >
+                  {t('inspecting_have_code_btn')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspectedLeagueId(null)}
+                className="px-3 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+              >
+                {myActiveLeague ? t('back_to_my_league') : t('exit_inspection_btn')}
+              </button>
+            </div>
+          </div>
+        )}
+
         {!effectiveSeason ? (
           <div className="py-20 text-center text-zinc-500 text-sm">{t('loading_telemetry')}</div>
         ) : (
@@ -820,6 +983,11 @@ export default function App() {
                 translateSession={trSession}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onJoinLeague={() => setActiveTab('leagues')}
+                onBackToMyLeague={
+                  isInspectingExternal && myActiveLeague
+                    ? () => setInspectedLeagueId(null)
+                    : undefined
+                }
                 onSubmit={async ({ targetLeagueIds, ...params }) => {
                   if (!profile || !activeLeague) throw new Error(t('err_signin_league_first'));
                   const targetLeagues = myLeagues.filter((l) => targetLeagueIds.includes(l.id));
@@ -852,7 +1020,39 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'standings' && (
+            {!activeLeague &&
+              isLeagueScopedTab &&
+              activeTab !== 'submit' && (
+                <div className="f1-panel py-14 px-6 text-center space-y-4">
+                  <Users className="w-8 h-8 text-zinc-500 mx-auto" />
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-bold text-white">
+                      {profile ? t('no_active_league_title') : t('no_active_league_guest_title')}
+                    </h3>
+                    <p className="text-sm text-zinc-400 max-w-md mx-auto">
+                      {profile ? t('no_active_league_desc') : t('no_active_league_guest_desc')}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('leagues')}
+                      className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs cursor-pointer"
+                    >
+                      {t('go_to_leagues')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('global')}
+                      className="px-4 py-2 rounded-md border border-white/12 hover:border-white/25 text-zinc-200 hover:text-white font-semibold text-xs cursor-pointer"
+                    >
+                      {t('go_to_global_btn')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            {activeTab === 'standings' && activeLeague && (
               <StandingsView
                 user={profile}
                 league={activeLeague}
@@ -870,18 +1070,15 @@ export default function App() {
                 year={effectiveSeason.year}
                 leagueStandings={mergedGlobalStandings}
                 t={t}
-                onInspectLeague={(id) => {
-                  setActiveLeagueId(id);
-                  setActiveTab('standings');
-                }}
+                onInspectLeague={(id) => openLeagueById(id, true)}
               />
             )}
 
-            {activeTab === 'evolution' && (
+            {activeTab === 'evolution' && activeLeague && (
               <EvolutionView league={activeLeague} season={effectiveSeason} scored={scored} t={t} />
             )}
 
-            {activeTab === 'h2h' && (
+            {activeTab === 'h2h' && activeLeague && (
               <HeadToHeadView
                 league={activeLeague}
                 year={effectiveSeason.year}
@@ -893,7 +1090,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'awards' && (
+            {activeTab === 'awards' && activeLeague && (
               <AwardsView
                 league={activeLeague}
                 season={effectiveSeason}
@@ -905,7 +1102,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'heatmap' && (
+            {activeTab === 'heatmap' && activeLeague && (
               <HeatmapView
                 league={activeLeague}
                 year={effectiveSeason.year}
@@ -915,7 +1112,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'history' && (
+            {activeTab === 'history' && activeLeague && (
               <HistoryView
                 user={profile}
                 league={activeLeague}
@@ -927,7 +1124,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'palmares' && (
+            {activeTab === 'palmares' && activeLeague && (
               <PalmaresView
                 league={activeLeague}
                 activeYear={year}
@@ -944,17 +1141,16 @@ export default function App() {
                 user={profile}
                 myLeagues={myLeagues}
                 allLeagues={allLeagues}
-                activeLeagueId={activeLeague?.id ?? null}
+                activeLeagueId={myActiveLeague?.id ?? null}
+                inspectedLeagueId={inspectedLeague?.id ?? null}
                 activeYear={year}
                 t={t}
                 onRequestSignIn={() => handleGoogleLogin(false)}
                 onSelectLeague={(id) => {
-                  setActiveLeagueId(id);
+                  setInspectedLeagueId(null);
+                  setMyActiveLeagueId(id);
                 }}
-                onInspectLeague={(id) => {
-                  setActiveLeagueId(id);
-                  setActiveTab('standings');
-                }}
+                onInspectLeague={(id) => openLeagueById(id, true)}
                 onCreateLeague={async (input: {
                   name: string;
                   description: string;
@@ -968,7 +1164,8 @@ export default function App() {
                   if (!profile) return;
                   const created = await createLeague(profile, input);
                   await refreshLeagues();
-                  setActiveLeagueId(created.id);
+                  setInspectedLeagueId(null);
+                  setMyActiveLeagueId(created.id);
                 }}
                 onJoinByCode={async (code) => {
                   if (!profile) return;
@@ -976,13 +1173,15 @@ export default function App() {
                   if (!target) throw new Error(t('err_no_league_with_code', { code }));
                   const joined = await joinLeague(target.id, profile, t, code);
                   await refreshLeagues();
-                  setActiveLeagueId(joined.id);
+                  setInspectedLeagueId(null);
+                  setMyActiveLeagueId(joined.id);
                 }}
                 onJoinPublic={async (leagueId) => {
                   if (!profile) return;
                   const joined = await joinLeague(leagueId, profile, t);
                   await refreshLeagues();
-                  setActiveLeagueId(joined.id);
+                  setInspectedLeagueId(null);
+                  setMyActiveLeagueId(joined.id);
                 }}
                 onUpdateLeague={async (leagueId, patch) => {
                   await updateLeagueSettings(leagueId, patch);

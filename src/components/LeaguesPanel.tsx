@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   Globe,
   Lock,
   Minus,
@@ -28,6 +29,7 @@ interface LeaguesPanelProps {
   myLeagues: League[];
   allLeagues: League[];
   activeLeagueId: string | null;
+  inspectedLeagueId?: string | null;
   activeYear: number;
   t: TranslateFn;
   onSelectLeague: (leagueId: string) => void;
@@ -209,6 +211,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   myLeagues,
   allLeagues,
   activeLeagueId,
+  inspectedLeagueId = null,
   activeYear,
   t,
   onSelectLeague,
@@ -240,10 +243,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [parcFerme, setParcFerme] = useState<boolean>(true);
   const [similarityRuleEnabled, setSimilarityRuleEnabled] = useState<boolean>(true);
 
-  const activeLeague =
-    myLeagues.find((l) => l.id === activeLeagueId) ??
-    allLeagues.find((l) => l.id === activeLeagueId) ??
-    null;
+  const activeLeague = myLeagues.find((l) => l.id === activeLeagueId) ?? null;
   const isActiveAdmin = Boolean(user && activeLeague && activeLeague.adminUid === user.uid);
   const createCanUseSimilarity = canLeagueUseSimilarityRule({
     visibility,
@@ -612,104 +612,117 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
         </form>
       )}
 
-      {/* My Leagues */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-            {user ? t('my_leagues_title') : t('visible_leagues_title')} ({myLeagues.length})
-          </h3>
-        </div>
-
-        {myLeagues.length === 0 ? (
-          <div className="f1-panel py-10 px-6 text-center text-sm text-zinc-500">
-            {t('no_leagues_yet')}
+      {/* My Leagues (signed-in users) OR compact sign-in prompt (guests) */}
+      {user ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
+              {t('my_leagues_title')} ({myLeagues.length})
+            </h3>
           </div>
-        ) : (
-          <div className="f1-panel divide-y divide-white/[0.06] overflow-hidden">
-            {myLeagues.map((league) => {
-              const selected = league.id === activeLeagueId;
-              const isAdmin = user?.uid === league.adminUid;
-              return (
-                <div
-                  key={league.id}
-                  onClick={() => onSelectLeague(league.id)}
-                  className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer ${
-                    selected ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <span className="font-bold text-white text-sm">{league.name}</span>
-                      {selected && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#e10600]">
-                          {t('active_badge')}
-                        </span>
+
+          {myLeagues.length === 0 ? (
+            <div className="f1-panel py-10 px-6 text-center text-sm text-zinc-500">
+              {t('no_leagues_yet')}
+            </div>
+          ) : (
+            <div className="f1-panel divide-y divide-white/[0.06] overflow-hidden">
+              {myLeagues.map((league) => {
+                const selected = league.id === activeLeagueId && !inspectedLeagueId;
+                const isAdmin = user.uid === league.adminUid;
+                return (
+                  <div
+                    key={league.id}
+                    onClick={() => onSelectLeague(league.id)}
+                    className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      selected ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="font-bold text-white text-sm">{league.name}</span>
+                        {selected && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#e10600]">
+                            {t('active_badge')}
+                          </span>
+                        )}
+                        {isAdmin && (
+                          <span className="text-[11px] text-zinc-400 inline-flex items-center gap-1">
+                            <Crown className="w-3 h-3 text-amber-400" /> {t('admin_badge')}
+                          </span>
+                        )}
+                      </div>
+                      {league.description && (
+                        <p className="text-xs text-zinc-400 mt-0.5 truncate max-w-xl">
+                          {league.description}
+                        </p>
                       )}
-                      {isAdmin && (
-                        <span className="text-[11px] text-zinc-400 inline-flex items-center gap-1">
-                          <Crown className="w-3 h-3 text-amber-400" /> {t('admin_badge')}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-zinc-500">
+                        <span className="inline-flex items-center gap-1">
+                          {league.visibility === 'public' ? (
+                            <Globe className="w-3 h-3" />
+                          ) : (
+                            <Lock className="w-3 h-3" />
+                          )}
+                          {league.visibility === 'public'
+                            ? t('visibility_public')
+                            : t('visibility_private')}
                         </span>
-                      )}
+                        <span className="font-mono-f1">
+                          {league.memberCount}/{league.maxPlayers ?? '∞'} {t('pilots_count_suffix')}
+                        </span>
+                        <span>
+                          {league.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
+                        </span>
+                        {league.similarityRuleEnabled && canLeagueUseSimilarityRule(league) && (
+                          <span>{t('anticopy_short')}</span>
+                        )}
+                      </div>
                     </div>
-                    {league.description && (
-                      <p className="text-xs text-zinc-400 mt-0.5 truncate max-w-xl">
-                        {league.description}
-                      </p>
+
+                    {league.inviteCode && (
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono-f1 text-xs text-zinc-400">{league.inviteCode}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyInviteLink(league);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
+                        >
+                          {copiedId === league.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>{t('copied_btn')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>{t('invite_btn')}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-zinc-500">
-                      <span className="inline-flex items-center gap-1">
-                        {league.visibility === 'public' ? (
-                          <Globe className="w-3 h-3" />
-                        ) : (
-                          <Lock className="w-3 h-3" />
-                        )}
-                        {league.visibility === 'public'
-                          ? t('visibility_public')
-                          : t('visibility_private')}
-                      </span>
-                      <span className="font-mono-f1">
-                        {league.memberCount}/{league.maxPlayers ?? '∞'} {t('pilots_count_suffix')}
-                      </span>
-                      <span>
-                        {league.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
-                      </span>
-                      {league.similarityRuleEnabled && canLeagueUseSimilarityRule(league) && (
-                        <span>{t('anticopy_short')}</span>
-                      )}
-                    </div>
                   </div>
-
-                  {league.inviteCode && (
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono-f1 text-xs text-zinc-400">{league.inviteCode}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          copyInviteLink(league);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
-                      >
-                        {copiedId === league.id ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>{t('copied_btn')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>{t('invite_btn')}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-zinc-400 leading-relaxed">{t('guest_leagues_notice')}</p>
+          <button
+            type="button"
+            onClick={onRequestSignIn}
+            className="shrink-0 px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs self-start sm:self-center cursor-pointer"
+          >
+            {t('sign_in_btn')}
+          </button>
+        </div>
+      )}
 
       {/* Per-League Admin Settings */}
       {isActiveAdmin && activeLeague && (
@@ -993,6 +1006,8 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
             {filteredDirectory.map((league) => {
               const joined = Boolean(user && league.memberIds.includes(user.uid));
               const isPublic = league.visibility === 'public';
+              const isInspectedNow = !joined && inspectedLeagueId === league.id;
+              const isActiveMine = joined && activeLeagueId === league.id && !inspectedLeagueId;
               return (
                 <div
                   key={league.id}
@@ -1001,6 +1016,16 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-bold text-white text-sm">{league.name}</span>
+                      {isInspectedNow && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                          {t('header_consulting_badge')}
+                        </span>
+                      )}
+                      {joined && (
+                        <span className="text-[11px] font-semibold text-emerald-400">
+                          {t('in_my_leagues_badge')}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
                         {isPublic ? (
                           <Globe className="w-3 h-3" />
@@ -1024,47 +1049,62 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onInspectLeague(league.id)}
-                      className="px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
-                    >
-                      {t('view_btn')}
-                    </button>
                     {joined ? (
-                      <span className="text-xs font-semibold text-emerald-400 px-2">
-                        {t('joined_badge')}
-                      </span>
-                    ) : isPublic ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          if (!user) {
-                            onRequestSignIn();
-                            return;
-                          }
-                          setBusy(true);
-                          try {
-                            await onJoinPublic(league.id);
-                            setFeedback({
-                              type: 'ok',
-                              text: t('league_joined_named_ok', { name: league.name }),
-                            });
-                          } catch (err: unknown) {
-                            setFeedback({ type: 'err', text: (err as Error).message });
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 text-black font-semibold text-xs cursor-pointer"
-                      >
-                        {t('join_btn')}
-                      </button>
+                      isActiveMine ? (
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#e10600] px-2">
+                          {t('active_badge')}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onInspectLeague(league.id)}
+                          className="px-3 py-1.5 rounded-md border border-white/12 hover:border-white/25 text-xs font-medium text-zinc-200 hover:text-white cursor-pointer"
+                        >
+                          {t('activate_btn')}
+                        </button>
+                      )
                     ) : (
-                      <span className="text-[11px] text-zinc-500 px-1.5">
-                        {t('invite_only_badge')}
-                      </span>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onInspectLeague(league.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{t('inspect_btn')}</span>
+                        </button>
+                        {isPublic ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              if (!user) {
+                                onRequestSignIn();
+                                return;
+                              }
+                              setBusy(true);
+                              try {
+                                await onJoinPublic(league.id);
+                                setFeedback({
+                                  type: 'ok',
+                                  text: t('league_joined_named_ok', { name: league.name }),
+                                });
+                              } catch (err: unknown) {
+                                setFeedback({ type: 'err', text: (err as Error).message });
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 text-black font-semibold text-xs cursor-pointer"
+                          >
+                            {t('join_btn')}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-zinc-500 px-1.5">
+                            {t('invite_only_badge')}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

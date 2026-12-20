@@ -52,6 +52,7 @@ interface PredictionBuilderProps {
   }>;
   onRequestSignIn: () => void;
   onJoinLeague: () => void;
+  onBackToMyLeague?: () => void;
 }
 
 export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
@@ -66,6 +67,7 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
   onSubmit,
   onRequestSignIn,
   onJoinLeague,
+  onBackToMyLeague,
 }) => {
   const now = Date.now();
 
@@ -373,14 +375,31 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
         <h3 className="text-base font-bold text-white">
           {league ? t('not_member_title', { name: league.name }) : t('select_or_create_league')}
         </h3>
-        <p className="text-sm text-zinc-400 max-w-md mx-auto">{t('join_or_create_hint')}</p>
-        <button
-          type="button"
-          onClick={onJoinLeague}
-          className="px-5 py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
-        >
-          {t('go_to_leagues')}
-        </button>
+        <p className="text-sm text-zinc-400 max-w-md mx-auto">
+          {league && onBackToMyLeague ? t('inspecting_submit_hint') : t('join_or_create_hint')}
+        </p>
+        <div className="flex items-center justify-center gap-2.5 flex-wrap">
+          {onBackToMyLeague && (
+            <button
+              type="button"
+              onClick={onBackToMyLeague}
+              className="px-5 py-2.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
+            >
+              {t('back_to_my_league')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onJoinLeague}
+            className={`px-5 py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider cursor-pointer ${
+              onBackToMyLeague
+                ? 'border border-white/12 hover:border-white/25 text-zinc-200 hover:text-white'
+                : 'bg-[#e10600] hover:bg-[#c90500] text-white'
+            }`}
+          >
+            {t('go_to_leagues')}
+          </button>
+        </div>
       </div>
     );
   }
