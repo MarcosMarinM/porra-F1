@@ -6,6 +6,8 @@ export type SessionType =
 
 export type LeagueVisibility = 'private' | 'public';
 
+export type SimilarityLimit = 0 | 60 | 75 | 100;
+
 export interface DriverInfo {
   acronym: string;
   fullName: string;
@@ -91,7 +93,8 @@ export interface League {
   visibility: LeagueVisibility;
   maxPlayers: number | null; // null = infinite (public), number = cap (default 10 private)
   parcFerme: boolean;        // true = hide others' picks until date_start; false = open
-  similarityRuleEnabled: boolean; // 75% anti-copying rule
+  similarityRuleEnabled: boolean; // true when similarityLimit > 0 (kept for backwards compatibility)
+  similarityLimit?: SimilarityLimit; // 0 = off, 100 = no clones, 75 = classic, 60 = strict
   allowGuestSpectators: boolean;
   inviteCode: string;        // e.g. "SUR-84K"
   adminUid: string;

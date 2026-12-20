@@ -18,10 +18,13 @@ import {
 import {
   canLeagueUseSimilarityRule,
   generateInviteCode,
+  getEffectiveSimilarityLimit,
+  getRecommendedSimilarityConfig,
   MAX_PLAYERS_FOR_SIMILARITY_RULE,
+  SIMILARITY_LEVELS,
 } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
-import type { League, LeagueVisibility, UserProfile } from '../domain/types';
+import type { League, LeagueVisibility, SimilarityLimit, UserProfile } from '../domain/types';
 import { PilotCodeBadge } from './DriverBadge';
 
 interface LeaguesPanelProps {
@@ -41,6 +44,7 @@ interface LeaguesPanelProps {
     maxPlayers: number | null;
     parcFerme: boolean;
     similarityRuleEnabled: boolean;
+    similarityLimit: SimilarityLimit;
     allowGuestSpectators: boolean;
     seasonYear: number;
   }) => Promise<void>;
@@ -53,28 +57,47 @@ interface LeaguesPanelProps {
   onRequestSignIn: () => void;
 }
 
-const Switch: React.FC<{
-  checked: boolean;
+const SimilaritySelector: React.FC<{
+  value: SimilarityLimit;
   disabled?: boolean;
-  onChange: (v: boolean) => void;
-}> = ({ checked, disabled = false, onChange }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    disabled={disabled}
-    onClick={() => !disabled && onChange(!checked)}
-    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-      disabled ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer'
-    } ${checked ? 'bg-[#e10600]' : 'bg-zinc-700'}`}
-  >
-    <span
-      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-        checked ? 'translate-x-4.5' : 'translate-x-1'
-      }`}
-    />
-  </button>
+  t: TranslateFn;
+  onChange: (limit: SimilarityLimit) => void;
+}> = ({ value, disabled = false, t, onChange }) => (
+  <div className="f1-segmented self-start sm:self-center shrink-0">
+    {SIMILARITY_LEVELS.map((lvl) => {
+      const selected = value === lvl;
+      const lockedOption = disabled && lvl !== 0;
+      const label =
+        lvl === 0
+          ? t('sim_level_off')
+          : lvl === 100
+            ? t('sim_level_100')
+            : lvl === 75
+              ? t('sim_level_75')
+              : t('sim_level_60');
+      return (
+        <button
+          key={lvl}
+          type="button"
+          disabled={lockedOption}
+          onClick={() => !lockedOption && onChange(lvl)}
+          className={`px-2.5 py-1 text-xs font-semibold font-mono-f1 transition-colors ${
+            lockedOption ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'
+          } ${selected ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'}`}
+        >
+          {label}
+        </button>
+      );
+    })}
+  </div>
 );
+
+function getSimilarityDetailText(limit: SimilarityLimit, t: TranslateFn): string {
+  if (limit === 100) return t('sim_detail_100');
+  if (limit === 75) return t('sim_detail_75');
+  if (limit === 60) return t('sim_detail_60');
+  return t('sim_detail_off');
+}
 
 const DeleteLeagueModal: React.FC<{
   league: League;
@@ -244,7 +267,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [visibility, setVisibility] = useState<LeagueVisibility>('private');
   const [maxPlayers, setMaxPlayers] = useState<number>(10);
   const [parcFerme, setParcFerme] = useState<boolean>(true);
-  const [similarityRuleEnabled, setSimilarityRuleEnabled] = useState<boolean>(true);
+  const [similarityLimit, setSimilarityLimit] = useState<SimilarityLimit>(75);
 
   const activeLeague = myLeagues.find((l) => l.id === activeLeagueId) ?? null;
   const isActiveAdmin = Boolean(user && activeLeague && activeLeague.adminUid === user.uid);
@@ -258,6 +281,31 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
     maxPlayers: visibility === 'public' ? null : maxPlayers,
   });
   const activeCanUseSimilarity = activeLeague ? canLeagueUseSimilarityRule(activeLeague) : false;
+  const activeSimLimit: SimilarityLimit = activeLeague
+    ? getEffectiveSimilarityLimit(activeLeague)
+    : 0;
+  const activeRecommendation = activeLeague
+    ? getRecommendedSimilarityConfig({
+        visibility: activeLeague.visibility,
+        memberCount: activeLeague.memberCount,
+        maxPlayers: activeLeague.maxPlayers,
+      })
+    : null;
+  const activeRecommendationText = useMemo(() => {
+    if (!activeLeague || !activeRecommendation) return '';
+    switch (activeRecommendation.tier) {
+      case 'public':
+        return t('league_anticopy_public_rec');
+      case 'over_cap':
+        return t('league_anticopy_limit_desc');
+      case 'large_6_10':
+        return t('league_anticopy_rec_large', { count: activeLeague.memberCount });
+      case 'medium_4_5':
+        return t('league_anticopy_rec_medium', { count: activeLeague.memberCount });
+      default:
+        return t('league_anticopy_rec_small', { count: activeLeague.memberCount });
+    }
+  }, [activeLeague, activeRecommendation, t]);
 
   const filteredDirectory = useMemo(() => {
     const q = dirSearch.trim().toLowerCase();
@@ -300,13 +348,15 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
     try {
       const finalMax = visibility === 'public' ? null : Math.max(2, Math.min(50, maxPlayers));
       const allowSim = canLeagueUseSimilarityRule({ visibility, maxPlayers: finalMax });
+      const finalLimit: SimilarityLimit = allowSim ? similarityLimit : 0;
       await onCreateLeague({
         name,
         description,
         visibility,
         maxPlayers: finalMax,
         parcFerme,
-        similarityRuleEnabled: allowSim ? similarityRuleEnabled : false,
+        similarityRuleEnabled: finalLimit > 0,
+        similarityLimit: finalLimit,
         allowGuestSpectators: true,
         seasonYear: activeYear,
       });
@@ -499,7 +549,11 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     type="button"
                     onClick={() => {
                       setVisibility('private');
-                      setSimilarityRuleEnabled(maxPlayers <= MAX_PLAYERS_FOR_SIMILARITY_RULE);
+                      if (maxPlayers <= MAX_PLAYERS_FOR_SIMILARITY_RULE && similarityLimit === 0) {
+                        setSimilarityLimit(75);
+                      } else if (maxPlayers > MAX_PLAYERS_FOR_SIMILARITY_RULE) {
+                        setSimilarityLimit(0);
+                      }
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                       visibility === 'private'
@@ -513,7 +567,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                     type="button"
                     onClick={() => {
                       setVisibility('public');
-                      setSimilarityRuleEnabled(false);
+                      setSimilarityLimit(0);
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                       visibility === 'public'
@@ -544,7 +598,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         setMaxPlayers((n) => {
                           const next = Math.min(50, n + 1);
                           if (next > MAX_PLAYERS_FOR_SIMILARITY_RULE) {
-                            setSimilarityRuleEnabled(false);
+                            setSimilarityLimit(0);
                           }
                           return next;
                         })
@@ -597,20 +651,26 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
               </div>
             </div>
 
-            {/* Anti-copy 75% rule (only allowed for private leagues up to 10 players) */}
-            <div className="py-4 flex items-center justify-between gap-4">
-              <div>
+            {/* Discrete anti-copying similarity selector */}
+            <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
                 <div className="text-sm font-semibold text-white">{t('league_anticopy_title')}</div>
-                <div className="text-xs text-zinc-400 mt-0.5">
-                  {createCanUseSimilarity
-                    ? t('league_anticopy_desc')
-                    : t('league_anticopy_limit_desc')}
+                <div className="text-xs text-zinc-300">
+                  {getSimilarityDetailText(createCanUseSimilarity ? similarityLimit : 0, t)}
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  {visibility === 'public'
+                    ? t('league_anticopy_public_rec')
+                    : createCanUseSimilarity
+                      ? t('league_anticopy_create_rec')
+                      : t('league_anticopy_limit_desc')}
                 </div>
               </div>
-              <Switch
-                checked={createCanUseSimilarity && similarityRuleEnabled}
+              <SimilaritySelector
+                value={createCanUseSimilarity ? similarityLimit : 0}
                 disabled={!createCanUseSimilarity}
-                onChange={setSimilarityRuleEnabled}
+                t={t}
+                onChange={setSimilarityLimit}
               />
             </div>
           </div>
@@ -696,9 +756,17 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         <span>
                           {league.parcFerme ? t('parc_ferme_badge') : t('open_bets_badge')}
                         </span>
-                        {league.similarityRuleEnabled && canLeagueUseSimilarityRule(league) && (
-                          <span>{t('anticopy_short')}</span>
-                        )}
+                        {(() => {
+                          const lvl = getEffectiveSimilarityLimit(league);
+                          if (lvl === 0) return null;
+                          return (
+                            <span>
+                              {lvl === 100
+                                ? t('anticopy_clone_short')
+                                : t('anticopy_pct_short', { limit: lvl })}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -860,21 +928,24 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
               </div>
             </div>
 
-            <div className="py-4 flex items-center justify-between gap-3">
-              <div>
+            <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
                 <div className="text-sm font-semibold text-white">{t('league_anticopy_title')}</div>
-                <div className="text-xs text-zinc-400">
-                  {activeCanUseSimilarity
-                    ? t('league_anticopy_short_desc')
-                    : t('league_anticopy_limit_desc')}
+                <div className="text-xs text-zinc-300">
+                  {getSimilarityDetailText(activeSimLimit, t)}
                 </div>
+                <div className="text-[11px] text-zinc-400">{activeRecommendationText}</div>
               </div>
-              <Switch
-                checked={activeCanUseSimilarity && activeLeague.similarityRuleEnabled}
+              <SimilaritySelector
+                value={activeSimLimit}
                 disabled={!activeCanUseSimilarity}
-                onChange={(v) =>
+                t={t}
+                onChange={(lvl) =>
                   activeCanUseSimilarity &&
-                  onUpdateLeague(activeLeague.id, { similarityRuleEnabled: v })
+                  onUpdateLeague(activeLeague.id, {
+                    similarityLimit: lvl,
+                    similarityRuleEnabled: lvl > 0,
+                  })
                 }
               />
             </div>
@@ -918,7 +989,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       onUpdateLeague(activeLeague.id, {
                         maxPlayers: nextMax,
                         ...(nextMax > MAX_PLAYERS_FOR_SIMILARITY_RULE
-                          ? { similarityRuleEnabled: false }
+                          ? { similarityRuleEnabled: false, similarityLimit: 0 }
                           : {}),
                       });
                     }}

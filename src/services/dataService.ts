@@ -24,6 +24,7 @@ import {
 import {
   canLeagueUseSimilarityRule,
   generateInviteCode,
+  getEffectiveSimilarityLimit,
   isValidPilotCode,
   makeResultKey,
   makeSessionDocId,
@@ -44,6 +45,7 @@ import type {
   SeasonData,
   SessionBetsDoc,
   SessionType,
+  SimilarityLimit,
   TranslationsBundle,
   UserProfile,
 } from '../domain/types';
@@ -531,7 +533,13 @@ function sanitizeLeague(raw: Partial<League>, id: string): League {
   const visibility: LeagueVisibility = raw.visibility === 'public' ? 'public' : 'private';
   const maxPlayers = raw.maxPlayers === undefined ? 10 : raw.maxPlayers;
   const memberCount = typeof raw.memberCount === 'number' ? raw.memberCount : memberIds.length;
-  const allowSim = canLeagueUseSimilarityRule({ visibility, maxPlayers, memberCount });
+  const similarityLimit = getEffectiveSimilarityLimit({
+    visibility,
+    maxPlayers,
+    memberCount,
+    similarityRuleEnabled: raw.similarityRuleEnabled,
+    similarityLimit: raw.similarityLimit,
+  });
   return {
     id,
     name: raw.name || 'Liga F1',
@@ -539,7 +547,8 @@ function sanitizeLeague(raw: Partial<League>, id: string): League {
     visibility,
     maxPlayers,
     parcFerme: Boolean(raw.parcFerme),
-    similarityRuleEnabled: allowSim && raw.similarityRuleEnabled !== false,
+    similarityRuleEnabled: similarityLimit > 0,
+    similarityLimit,
     allowGuestSpectators: true,
     inviteCode: raw.inviteCode || '',
     adminUid: raw.adminUid || '',
@@ -665,6 +674,7 @@ export async function createLeague(
     maxPlayers: number | null;
     parcFerme: boolean;
     similarityRuleEnabled: boolean;
+    similarityLimit?: SimilarityLimit;
     allowGuestSpectators: boolean;
     seasonYear: number;
   }
@@ -683,10 +693,18 @@ export async function createLeague(
 
   const finalMaxPlayers =
     input.visibility === 'public' ? null : Math.max(2, input.maxPlayers ?? 10);
-  const canUseSim = canLeagueUseSimilarityRule({
+  const requestedLimit: SimilarityLimit =
+    input.similarityLimit !== undefined
+      ? input.similarityLimit
+      : input.similarityRuleEnabled
+        ? 75
+        : 0;
+  const finalSimLimit = getEffectiveSimilarityLimit({
     visibility: input.visibility,
     maxPlayers: finalMaxPlayers,
     memberCount: 1,
+    similarityRuleEnabled: requestedLimit > 0,
+    similarityLimit: requestedLimit,
   });
 
   const inviteCode = generateInviteCode();
@@ -697,7 +715,8 @@ export async function createLeague(
     visibility: input.visibility,
     maxPlayers: finalMaxPlayers,
     parcFerme: input.parcFerme,
-    similarityRuleEnabled: canUseSim ? input.similarityRuleEnabled : false,
+    similarityRuleEnabled: finalSimLimit > 0,
+    similarityLimit: finalSimLimit,
     allowGuestSpectators: true,
     inviteCode,
     adminUid: creator.uid,
@@ -915,6 +934,7 @@ export async function updateLeagueSettings(
       | 'maxPlayers'
       | 'parcFerme'
       | 'similarityRuleEnabled'
+      | 'similarityLimit'
       | 'allowGuestSpectators'
       | 'inviteCode'
       | 'seasonYear'
@@ -923,12 +943,20 @@ export async function updateLeagueSettings(
 ): Promise<void> {
   const now = new Date().toISOString();
   const safePatch = { ...patch };
+  if (safePatch.similarityLimit !== undefined) {
+    safePatch.similarityRuleEnabled = safePatch.similarityLimit > 0;
+  } else if (safePatch.similarityRuleEnabled === false) {
+    safePatch.similarityLimit = 0;
+  } else if (safePatch.similarityRuleEnabled === true) {
+    safePatch.similarityLimit = 75;
+  }
   if (
     safePatch.visibility === 'public' ||
     safePatch.maxPlayers === null ||
     (typeof safePatch.maxPlayers === 'number' && safePatch.maxPlayers > 10)
   ) {
     safePatch.similarityRuleEnabled = false;
+    safePatch.similarityLimit = 0;
   }
 
   if (isFirebaseConfigured && db) {
@@ -936,7 +964,7 @@ export async function updateLeagueSettings(
     const nextInviteCode = safePatch.inviteCode?.trim().toUpperCase();
     delete safePatch.inviteCode;
 
-    if (safePatch.similarityRuleEnabled === true) {
+    if (safePatch.similarityRuleEnabled === true || (safePatch.similarityLimit ?? 0) > 0) {
       const snap = await getDoc(ref);
       if (snap.exists()) {
         const cur = sanitizeLeague(snap.data() as Partial<League>, snap.id);
@@ -950,6 +978,7 @@ export async function updateLeagueSettings(
           })
         ) {
           safePatch.similarityRuleEnabled = false;
+          safePatch.similarityLimit = 0;
         }
       }
     }
@@ -992,7 +1021,7 @@ export async function updateLeagueSettings(
     const nextVis = safePatch.visibility ?? cur.visibility;
     const nextMax = safePatch.maxPlayers !== undefined ? safePatch.maxPlayers : cur.maxPlayers;
     if (
-      safePatch.similarityRuleEnabled === true &&
+      (safePatch.similarityRuleEnabled === true || (safePatch.similarityLimit ?? 0) > 0) &&
       !canLeagueUseSimilarityRule({
         visibility: nextVis,
         maxPlayers: nextMax,
@@ -1000,6 +1029,7 @@ export async function updateLeagueSettings(
       })
     ) {
       safePatch.similarityRuleEnabled = false;
+      safePatch.similarityLimit = 0;
     }
     st.leagues[idx] = { ...cur, ...safePatch, updatedAt: now };
     saveDemoState(st);
@@ -1326,12 +1356,17 @@ export async function submitPrediction(params: {
       const existing = snap.exists() ? (snap.data() as SessionBetsDoc) : null;
       const otherEntries = Object.values(existing?.entries ?? {}).filter((e) => e.uid !== user.uid);
 
-      if (league.similarityRuleEnabled && canLeagueUseSimilarityRule(league) && otherEntries.length > 0) {
-        const sim = evaluateSimilarity(entry, otherEntries, league.members);
+      const simLimit = getEffectiveSimilarityLimit(league);
+      if (simLimit > 0 && otherEntries.length > 0) {
+        const sim = evaluateSimilarity(entry, otherEntries, league.members, simLimit);
         if (sim.blocked && sim.worst) {
           const targetLabel = league.parcFerme ? t('other_pilot') : sim.worst.againstCode;
+          const suffix =
+            simLimit === 100
+              ? t('err_similarity_suffix_clone')
+              : t('err_similarity_suffix_pct', { limit: simLimit });
           throw new Error(
-            `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${t('err_similarity_suffix')}`
+            `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${suffix}`
           );
         }
       }
@@ -1364,12 +1399,17 @@ export async function submitPrediction(params: {
   const list = st.betsByLeague[league.id] ?? [];
   let docObj = list.find((d) => d.sessionId === sessionId);
   const otherEntries = Object.values(docObj?.entries ?? {}).filter((e) => e.uid !== user.uid);
-  if (league.similarityRuleEnabled && canLeagueUseSimilarityRule(league) && otherEntries.length > 0) {
-    const sim = evaluateSimilarity(entry, otherEntries, league.members);
+  const simLimitDemo = getEffectiveSimilarityLimit(league);
+  if (simLimitDemo > 0 && otherEntries.length > 0) {
+    const sim = evaluateSimilarity(entry, otherEntries, league.members, simLimitDemo);
     if (sim.blocked && sim.worst) {
       const targetLabel = league.parcFerme ? t('other_pilot') : sim.worst.againstCode;
+      const suffix =
+        simLimitDemo === 100
+          ? t('err_similarity_suffix_clone')
+          : t('err_similarity_suffix_pct', { limit: simLimitDemo });
       throw new Error(
-        `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${t('err_similarity_suffix')}`
+        `${t('err_similarity_prefix')}${sim.worst.matches}${t('err_similarity_mid')}${targetLabel}${t('err_similarity_max')}${sim.worst.maxAllowed}${suffix}`
       );
     }
   }
@@ -1508,7 +1548,7 @@ export async function importGoogleSheetCsv(
       members: newMembers,
       memberIds: Array.from(memberIds),
       memberCount: memberIds.size,
-      ...(memberIds.size > 10 ? { similarityRuleEnabled: false } : {}),
+      ...(memberIds.size > 10 ? { similarityRuleEnabled: false, similarityLimit: 0 } : {}),
       updatedAt: new Date().toISOString(),
     });
     await batch.commit();
@@ -1529,7 +1569,10 @@ export async function importGoogleSheetCsv(
       l.members = newMembers;
       l.memberIds = Array.from(memberIds);
       l.memberCount = memberIds.size;
-      if (memberIds.size > 10) l.similarityRuleEnabled = false;
+      if (memberIds.size > 10) {
+        l.similarityRuleEnabled = false;
+        l.similarityLimit = 0;
+      }
     }
     saveDemoState(st);
     notifyDemo();

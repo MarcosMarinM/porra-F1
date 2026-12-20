@@ -31,9 +31,13 @@ rules_version = '2';
 // Collection: leagues/{leagueId}
 //   Publicly readable league metadata, membership (memberIds, members, memberCount),
 //   and settings (inviteCode is optional/omitted from public league docs).
-//   Business invariant: similarityRuleEnabled == true (75% anti-copying rule) is ONLY
-//   allowed when visibility == 'private', maxPlayers is int (2..10), memberCount is int
-//   (0..10), and memberIds.size() <= 10.
+//   Business invariant: optional discrete similarityLimit (int in [0, 60, 75, 100])
+//   must stay consistent with similarityRuleEnabled. Enabling anti-copying
+//   (similarityRuleEnabled == true, with optional similarityLimit in [60, 75, 100])
+//   is ONLY allowed when visibility == 'private', maxPlayers is int (2..10),
+//   memberCount is int (0..10), and memberIds.size() <= 10. When disabled
+//   (similarityRuleEnabled == false or absent), similarityLimit must be 0 or omitted.
+//   Public leagues can still freely toggle parcFerme while anti-copying is disabled.
 //   Subcollection: leagues/{leagueId}/private/{docId}
 //     Private league metadata (docId == 'invite') storing secret invite code.
 //     Readable only by league members or super-admin; writable only by league admin
@@ -259,23 +263,34 @@ service cloud.firestore {
     }
 
     function isValidSimilaritySetting(data) {
-      return !('similarityRuleEnabled' in data)
-        || data.similarityRuleEnabled == false
-        || (
-          data.similarityRuleEnabled == true
-          && 'visibility' in data
-          && data.visibility == 'private'
-          && 'maxPlayers' in data
-          && data.maxPlayers is int
-          && data.maxPlayers >= 2
-          && data.maxPlayers <= 10
-          && 'memberCount' in data
-          && data.memberCount is int
-          && data.memberCount >= 0
-          && data.memberCount <= 10
-          && 'memberIds' in data
-          && data.memberIds is list
-          && data.memberIds.size() <= 10
+      return (!('similarityRuleEnabled' in data) || data.similarityRuleEnabled is bool)
+        && (
+          !('similarityLimit' in data)
+          || (data.similarityLimit is int && data.similarityLimit in [0, 60, 75, 100])
+        )
+        && (
+          (
+            (!('similarityRuleEnabled' in data) || data.similarityRuleEnabled == false)
+            && (!('similarityLimit' in data) || data.similarityLimit == 0)
+          )
+          || (
+            'similarityRuleEnabled' in data
+            && data.similarityRuleEnabled == true
+            && (!('similarityLimit' in data) || data.similarityLimit in [60, 75, 100])
+            && 'visibility' in data
+            && data.visibility == 'private'
+            && 'maxPlayers' in data
+            && data.maxPlayers is int
+            && data.maxPlayers >= 2
+            && data.maxPlayers <= 10
+            && 'memberCount' in data
+            && data.memberCount is int
+            && data.memberCount >= 0
+            && data.memberCount <= 10
+            && 'memberIds' in data
+            && data.memberIds is list
+            && data.memberIds.size() <= 10
+          )
         );
     }
 
@@ -416,7 +431,7 @@ service cloud.firestore {
 
       allow update: if isSignedIn() && (
         // 1. League Admin or Super-Admin can manage league settings & members
-        //    (enforces 75% anti-copying limit: private leagues with <= 10 players only)
+        //    (enforces anti-copying limit [0/60/75/100]: private leagues with <= 10 players only)
         (
           (resource.data.adminUid == request.auth.uid || isSuperAdmin())
           && isValidSimilaritySetting(request.resource.data)

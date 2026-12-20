@@ -11,7 +11,13 @@ import {
   hasDuplicateTop5,
   scoreAllPredictions,
 } from '../scoring';
-import { canLeagueUseSimilarityRule, isValidPilotCode, makeResultKey } from '../constants';
+import {
+  canLeagueUseSimilarityRule,
+  getEffectiveSimilarityLimit,
+  getRecommendedSimilarityConfig,
+  isValidPilotCode,
+  makeResultKey,
+} from '../constants';
 import { DEFAULT_TRANSLATIONS, translateKey } from '../i18n';
 import type { GlobalLeagueStandingDoc, PredictionEntry, SessionResult } from '../types';
 
@@ -600,11 +606,147 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     );
   });
 
-  it('canLeagueUseSimilarityRule: bloquea la regla del 75 % en ligas con >10 personas o públicas', () => {
+  it('niveles discretos 100 % (sin clones), 60 % (estricto) y 0 (off)', () => {
+    const existingRace: PredictionEntry = {
+      uid: 'u1',
+      pilotCode: 'LUI',
+      gp: 'Monaco Grand Prix',
+      sesion: 'Carrera',
+      p1: 'LEC',
+      p2: 'NOR',
+      p3: 'PIA',
+      p4: 'VER',
+      p5: 'HAM',
+      vueltaRapida: 'NOR',
+      mazepin: 'STR',
+      submittedAt: '2026-05-24T10:00:00Z',
+    };
+    const existingQuali: PredictionEntry = {
+      ...existingRace,
+      sesion: 'Clasificación',
+      vueltaRapida: null,
+      mazepin: null,
+    };
+
+    // 100 % (sin clones): permite 4/5 en clasificación y bloquea 5/5; permite 6/7 en carrera y bloquea 7/7
+    const clone4of5 = evaluateSimilarity(
+      { uid: 'u2', sesion: 'Clasificación', p1: 'LEC', p2: 'NOR', p3: 'PIA', p4: 'VER', p5: 'ALO' },
+      [existingQuali],
+      undefined,
+      100
+    );
+    expect(clone4of5.blocked).toBe(false);
+    expect(clone4of5.worst?.maxAllowed).toBe(4);
+
+    const clone5of5 = evaluateSimilarity(
+      { uid: 'u2', sesion: 'Clasificación', p1: 'LEC', p2: 'NOR', p3: 'PIA', p4: 'VER', p5: 'HAM' },
+      [existingQuali],
+      undefined,
+      100
+    );
+    expect(clone5of5.blocked).toBe(true);
+
+    const clone6of7 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Carrera',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'VER',
+        p5: 'HAM',
+        vueltaRapida: 'NOR',
+        mazepin: 'ALB',
+      },
+      [existingRace],
+      undefined,
+      100
+    );
+    expect(clone6of7.blocked).toBe(false);
+    expect(clone6of7.worst?.maxAllowed).toBe(6);
+
+    const clone7of7 = evaluateSimilarity(
+      { ...existingRace, uid: 'u2' },
+      [existingRace],
+      undefined,
+      100
+    );
+    expect(clone7of7.blocked).toBe(true);
+
+    // 60 % (estricto): permite 2/5 y bloquea 3/5 en clasificación; permite 4/7 y bloquea 5/7 en carrera
+    const strict3of5 = evaluateSimilarity(
+      { uid: 'u2', sesion: 'Clasificación', p1: 'LEC', p2: 'NOR', p3: 'PIA', p4: 'RUS', p5: 'ALO' },
+      [existingQuali],
+      undefined,
+      60
+    );
+    expect(strict3of5.blocked).toBe(true);
+    expect(strict3of5.worst?.maxAllowed).toBe(2);
+
+    const strict5of7 = evaluateSimilarity(
+      {
+        uid: 'u2',
+        sesion: 'Carrera',
+        p1: 'LEC',
+        p2: 'NOR',
+        p3: 'PIA',
+        p4: 'VER',
+        p5: 'HAM',
+        vueltaRapida: 'LEC',
+        mazepin: 'ALB',
+      },
+      [existingRace],
+      undefined,
+      60
+    );
+    expect(strict5of7.blocked).toBe(true);
+    expect(strict5of7.worst?.maxAllowed).toBe(4);
+
+    // 0 (off): nunca bloquea incluso si es idéntica 7/7
+    const off7of7 = evaluateSimilarity(
+      { ...existingRace, uid: 'u2' },
+      [existingRace],
+      undefined,
+      0
+    );
+    expect(off7of7.blocked).toBe(false);
+    expect(off7of7.worst).toBeNull();
+  });
+
+  it('canLeagueUseSimilarityRule y recomendaciones dinámicas por participantes actuales', () => {
     expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 3 })).toBe(true);
     expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 10 })).toBe(true);
     expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 11, memberCount: 3 })).toBe(false);
     expect(canLeagueUseSimilarityRule({ visibility: 'private', maxPlayers: 10, memberCount: 11 })).toBe(false);
     expect(canLeagueUseSimilarityRule({ visibility: 'public', maxPlayers: null, memberCount: 3 })).toBe(false);
+
+    // Backwards compatibility with legacy similarityRuleEnabled boolean
+    expect(
+      getEffectiveSimilarityLimit({ visibility: 'private', maxPlayers: 10, memberCount: 3, similarityRuleEnabled: true })
+    ).toBe(75);
+    expect(
+      getEffectiveSimilarityLimit({ visibility: 'private', maxPlayers: 10, memberCount: 3, similarityRuleEnabled: false })
+    ).toBe(0);
+    expect(
+      getEffectiveSimilarityLimit({ visibility: 'public', maxPlayers: null, memberCount: 3, similarityLimit: 75 })
+    ).toBe(0);
+
+    // Recommendations based on CURRENT members (not maxPlayers)
+    expect(getRecommendedSimilarityConfig({ visibility: 'private', memberCount: 3, maxPlayers: 10 })).toEqual({
+      limit: 75,
+      tier: 'small_2_3',
+    });
+    expect(getRecommendedSimilarityConfig({ visibility: 'private', memberCount: 5, maxPlayers: 10 })).toEqual({
+      limit: 75,
+      tier: 'medium_4_5',
+    });
+    expect(getRecommendedSimilarityConfig({ visibility: 'private', memberCount: 7, maxPlayers: 10 })).toEqual({
+      limit: 100,
+      tier: 'large_6_10',
+    });
+    expect(getRecommendedSimilarityConfig({ visibility: 'public', memberCount: 3, maxPlayers: null })).toEqual({
+      limit: 0,
+      tier: 'public',
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { SESSION_VALUES, makeResultKey } from './constants';
+import { SESSION_VALUES, getSimilarityCaps, makeResultKey } from './constants';
 import type {
   AwardCardData,
   AwardPodiumEntry,
@@ -12,6 +12,7 @@ import type {
   ScoredPrediction,
   SessionResult,
   SessionType,
+  SimilarityLimit,
 } from './types';
 
 export function getExactAndPartialPoints(
@@ -133,9 +134,11 @@ export function scoreAllPredictions(
 }
 
 /**
- * 75% Anti-Copying Rule (exact port of R/server.R):
- * - Carrera: 7 slots (p1..p5 + vr + maz), maxAllowed = 5 (>5 blocked, i.e. 6/7 = 85.7%)
- * - Other sessions: 5 slots (p1..p5), maxAllowed = 3 (>3 blocked, i.e. 4/5 = 80%)
+ * Discrete Anti-Copying Rule:
+ *   - 0   (Off): no limit
+ *   - 100 (No clones): max 4/5 in Quali/Sprint, 6/7 in Race (blocks identical 5/5 or 7/7)
+ *   - 75  (Classic):   max 3/5 in Quali/Sprint, 5/7 in Race (blocks >=4/5 or >=6/7)
+ *   - 60  (Strict):    max 2/5 in Quali/Sprint, 4/7 in Race (blocks >=3/5 or >=5/7)
  */
 export function evaluateSimilarity(
   candidate: Pick<
@@ -143,11 +146,21 @@ export function evaluateSimilarity(
     'uid' | 'sesion' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'vueltaRapida' | 'mazepin'
   >,
   otherEntries: PredictionEntry[],
-  members?: Record<string, LeagueMember>
+  members?: Record<string, LeagueMember>,
+  limit: SimilarityLimit = 75
 ) {
+  const caps = getSimilarityCaps(limit);
+  if (!caps) {
+    return {
+      blocked: false,
+      worst: null,
+      conflicts: [],
+      limit,
+    };
+  }
   const isRace = candidate.sesion === 'Carrera';
   const totalSlots = isRace ? 7 : 5;
-  const maxAllowed = isRace ? 5 : 3;
+  const maxAllowed = isRace ? caps.raceMax : caps.qualiMax;
 
   const conflicts = otherEntries
     .filter((o) => o.uid !== candidate.uid)
@@ -188,6 +201,7 @@ export function evaluateSimilarity(
     blocked: Boolean(worst?.blocked),
     worst,
     conflicts,
+    limit,
   };
 }
 
@@ -671,7 +685,7 @@ export function computeAwards(
       emoji: '🔮',
       nameKey: 'award_oracle',
       descKey: 'award_oracle_desc',
-      winner: `${top.code} — ${top.gp} (${top.pts} ${labels.pts})`,
+      winner: `${top.code} · ${top.gp} (${top.pts} ${labels.pts})`,
       podium: oracleSorted.slice(0, 3).map((x) => ({
         uid: x.uid,
         label: x.code,
@@ -733,7 +747,7 @@ export function computeAwards(
       emoji: '⭐',
       nameKey: 'award_star_session',
       descKey: 'award_star_session_desc',
-      winner: `${top.code} — ${translateSession(top.sesion)} (${top.gp}, ${top.value} ${labels.pts})`,
+      winner: `${top.code} · ${translateSession(top.sesion)} (${top.gp}, ${top.value} ${labels.pts})`,
       podium: starSorted.slice(0, 3).map((x) => ({
         uid: x.uid,
         label: x.code,
@@ -756,7 +770,7 @@ export function computeAwards(
       emoji: '💀',
       nameKey: 'award_forgettable',
       descKey: 'award_forgettable_desc',
-      winner: `${top.code} — ${top.gp} (${top.pts} ${labels.pts})`,
+      winner: `${top.code} · ${top.gp} (${top.pts} ${labels.pts})`,
       podium: forgettableSorted.slice(0, 3).map((x) => ({
         uid: x.uid,
         label: x.code,

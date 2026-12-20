@@ -38,6 +38,7 @@ import type {
   SeasonData,
   SessionBetsDoc,
   SessionType,
+  SimilarityLimit,
   TranslationsBundle,
   UserProfile,
 } from './domain/types';
@@ -1164,6 +1165,7 @@ export default function App() {
                   maxPlayers: number | null;
                   parcFerme: boolean;
                   similarityRuleEnabled: boolean;
+                  similarityLimit: SimilarityLimit;
                   allowGuestSpectators: boolean;
                   seasonYear: number;
                 }) => {

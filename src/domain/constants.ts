@@ -1,4 +1,4 @@
-import type { DriverInfo, SessionType } from './types';
+import type { DriverInfo, SessionType, SimilarityLimit } from './types';
 
 export const SESSION_VALUES: SessionType[] = [
   'Clasificación del esprint',
@@ -209,6 +209,8 @@ export function generateInviteCode(): string {
 
 export const MAX_PLAYERS_FOR_SIMILARITY_RULE = 10;
 
+export const SIMILARITY_LEVELS: SimilarityLimit[] = [0, 100, 75, 60];
+
 export function canLeagueUseSimilarityRule(league: {
   visibility: 'private' | 'public';
   maxPlayers: number | null;
@@ -225,6 +227,70 @@ export function canLeagueUseSimilarityRule(league: {
     return false;
   }
   return true;
+}
+
+export function getSimilarityCaps(
+  limit: SimilarityLimit
+): { qualiMax: number; raceMax: number } | null {
+  switch (limit) {
+    case 100:
+      return { qualiMax: 4, raceMax: 6 };
+    case 75:
+      return { qualiMax: 3, raceMax: 5 };
+    case 60:
+      return { qualiMax: 2, raceMax: 4 };
+    default:
+      return null;
+  }
+}
+
+export function getEffectiveSimilarityLimit(league: {
+  visibility: 'private' | 'public';
+  maxPlayers: number | null;
+  memberCount?: number;
+  similarityRuleEnabled?: boolean;
+  similarityLimit?: number | null;
+}): SimilarityLimit {
+  if (!canLeagueUseSimilarityRule(league)) return 0;
+  if (
+    league.similarityLimit === 0 ||
+    league.similarityLimit === 60 ||
+    league.similarityLimit === 75 ||
+    league.similarityLimit === 100
+  ) {
+    return league.similarityLimit;
+  }
+  return league.similarityRuleEnabled === false ? 0 : 75;
+}
+
+export type SimilarityRecommendationTier =
+  | 'public'
+  | 'over_cap'
+  | 'small_2_3'
+  | 'medium_4_5'
+  | 'large_6_10';
+
+export function getRecommendedSimilarityConfig(input: {
+  visibility: 'private' | 'public';
+  memberCount: number;
+  maxPlayers: number | null;
+}): { limit: SimilarityLimit; tier: SimilarityRecommendationTier } {
+  if (input.visibility === 'public') {
+    return { limit: 0, tier: 'public' };
+  }
+  if (
+    input.memberCount > MAX_PLAYERS_FOR_SIMILARITY_RULE ||
+    (input.maxPlayers !== null && input.maxPlayers > MAX_PLAYERS_FOR_SIMILARITY_RULE)
+  ) {
+    return { limit: 0, tier: 'over_cap' };
+  }
+  if (input.memberCount >= 6) {
+    return { limit: 100, tier: 'large_6_10' };
+  }
+  if (input.memberCount >= 4) {
+    return { limit: 75, tier: 'medium_4_5' };
+  }
+  return { limit: 75, tier: 'small_2_3' };
 }
 
 export function isValidPilotCode(code: string): boolean {

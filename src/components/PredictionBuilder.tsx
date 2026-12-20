@@ -9,7 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  canLeagueUseSimilarityRule,
+  getEffectiveSimilarityLimit,
   getGpFlag,
   makeSessionDocId,
   SESSION_VALUES,
@@ -201,14 +201,10 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
     );
   };
 
+  const effectiveSimLimit = league ? getEffectiveSimilarityLimit(league) : 0;
+
   const similarityStatus = useMemo(() => {
-    if (
-      !league ||
-      !league.similarityRuleEnabled ||
-      !canLeagueUseSimilarityRule(league) ||
-      !user ||
-      !currentBetDoc
-    ) {
+    if (!league || effectiveSimLimit === 0 || !user || !currentBetDoc) {
       return null;
     }
     const others = Object.values(currentBetDoc.entries).filter((e) => e.uid !== user.uid);
@@ -226,9 +222,10 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
         mazepin: isRace ? maz : null,
       },
       others,
-      league.members
+      league.members,
+      effectiveSimLimit
     );
-  }, [league, user, currentBetDoc, selectedSession, picks, isRace, vr, maz]);
+  }, [league, effectiveSimLimit, user, currentBetDoc, selectedSession, picks, isRace, vr, maz]);
 
   const handleDriverTap = (acronym: string) => {
     if (isLocked || !isMember) return;
@@ -689,7 +686,11 @@ export const PredictionBuilder: React.FC<PredictionBuilderProps> = ({
                   />
                 </div>
                 {similarityStatus.blocked && (
-                  <p className="text-[11px] text-red-400">{t('similarity_exceeded_hint')}</p>
+                  <p className="text-[11px] text-red-400">
+                    {effectiveSimLimit === 100
+                      ? t('similarity_exceeded_clone_hint')
+                      : t('similarity_exceeded_hint', { limit: effectiveSimLimit })}
+                  </p>
                 )}
               </div>
             )}
