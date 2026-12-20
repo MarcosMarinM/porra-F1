@@ -719,16 +719,19 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     expect(global2026[1].total).toBe(39);
   });
 
-  it('i18n: todas las claves tienen traducción en castellano, catalán, extremeño e inglés con mismos placeholders', () => {
+  it('i18n: todas las claves tienen traducción en es, ca, ext, en e it con mismos placeholders, sin rayas y con comillas angulares', () => {
     const keys = Object.keys(DEFAULT_TRANSLATIONS).filter((k) => k !== '_config');
-    expect(keys.length).toBeGreaterThan(150);
+    expect(keys.length).toBeGreaterThan(200);
 
     for (const key of keys) {
       const entry = DEFAULT_TRANSLATIONS[key] as Record<string, string>;
-      expect(entry.es?.trim().length, `missing es for ${key}`).toBeGreaterThan(0);
-      expect(entry.ca?.trim().length, `missing ca for ${key}`).toBeGreaterThan(0);
-      expect(entry.ext?.trim().length, `missing ext for ${key}`).toBeGreaterThan(0);
-      expect(entry.en?.trim().length, `missing en for ${key}`).toBeGreaterThan(0);
+      for (const langCode of ['es', 'ca', 'ext', 'en', 'it'] as const) {
+        expect(entry[langCode]?.trim().length, `missing ${langCode} for ${key}`).toBeGreaterThan(0);
+        expect(entry[langCode].includes('—'), `em-dash found in ${langCode}.${key}`).toBe(false);
+      }
+      for (const romance of ['es', 'ca', 'ext', 'it'] as const) {
+        expect(entry[romance].includes('"'), `straight double quote in ${romance}.${key}`).toBe(false);
+      }
 
       const placeholders = (s: string) =>
         Array.from(s.matchAll(/\{[a-zA-Z0-9_]+\}/g), (m) => m[0]).sort();
@@ -741,6 +744,9 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
       expect(placeholders(entry.en), `placeholder mismatch in en for ${key}`).toEqual(
         placeholders(entry.es)
       );
+      expect(placeholders(entry.it), `placeholder mismatch in it for ${key}`).toEqual(
+        placeholders(entry.es)
+      );
     }
 
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'ca', { year: 2028 })).toBe(
@@ -751,6 +757,9 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     );
     expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'en', { year: 2028 })).toBe(
       'Global standings · 2028'
+    );
+    expect(translateKey(DEFAULT_TRANSLATIONS, 'global_title', 'it', { year: 2028 })).toBe(
+      'Classifica globale · 2028'
     );
   });
 
