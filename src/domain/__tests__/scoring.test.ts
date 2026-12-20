@@ -569,6 +569,43 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     ]);
     expect(globalRank[2].tbPlenos).toBe(2);
     expect(globalRank[2].gapToLeader).toBe(35);
+
+    // Also deduplicates legacy seat + real UID sharing the same globally unique pilotCode
+    const mergedLegacy = computeGlobalRanking([
+      ...docs,
+      {
+        docId: '2026__liga-c',
+        year: 2026,
+        leagueId: 'liga-c',
+        leagueName: 'Liga C',
+        visibility: 'public',
+        updatedAt: '2026-04-02T00:00:00Z',
+        rows: [
+          {
+            rank: 1,
+            uid: 'legacy_eva',
+            pilotCode: 'EVA',
+            displayName: 'EVA',
+            accentColor: '#e10600',
+            total: 185,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            tbPlenos: 1,
+            tbWinsRace: 2,
+            tbWinsQuali: 0,
+            tbWinsSprint: 0,
+            tbWinsSq: 0,
+            tbMaz: 1,
+            tbVr: 1,
+          },
+        ],
+      },
+    ]);
+    expect(mergedLegacy).toHaveLength(3);
+    const evaRow = mergedLegacy.find((r) => r.pilotCode === 'EVA')!;
+    expect(evaRow.uid).toBe('uid_eva');
+    expect(evaRow.total).toBe(185);
+    expect(evaRow.leaguesCount).toBe(3);
   });
 
   it('i18n: todas las claves tienen traducción en castellano, catalán, extremeño e inglés con mismos placeholders', () => {

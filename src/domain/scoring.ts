@@ -442,42 +442,76 @@ export function compareRankingRows(
 export function computeGlobalRanking(
   leagueStandings: GlobalLeagueStandingDoc[]
 ): GlobalRankingRow[] {
-  const bestByUid = new Map<
-    string,
-    {
-      row: RankingRow;
-      bestLeagueId: string;
-      bestLeagueName: string;
-      bestLeagueVisibility: GlobalLeagueStandingDoc['visibility'];
-      leagueIds: Set<string>;
-    }
-  >();
+  type Bucket = {
+    row: RankingRow;
+    bestLeagueId: string;
+    bestLeagueName: string;
+    bestLeagueVisibility: GlobalLeagueStandingDoc['visibility'];
+    leagueIds: Set<string>;
+  };
+
+  const buckets: Bucket[] = [];
+  const byUid = new Map<string, Bucket>();
+  const byCode = new Map<string, Bucket>();
 
   for (const doc of leagueStandings) {
     for (const row of doc.rows ?? []) {
       if (!row || !row.uid) continue;
-      const existing = bestByUid.get(row.uid);
+      const codeKey = (row.pilotCode || '').trim().toUpperCase();
+      const existing = byUid.get(row.uid) ?? (codeKey ? byCode.get(codeKey) : undefined);
+
       if (!existing) {
-        bestByUid.set(row.uid, {
+        const bucket: Bucket = {
           row,
           bestLeagueId: doc.leagueId,
           bestLeagueName: doc.leagueName,
           bestLeagueVisibility: doc.visibility,
           leagueIds: new Set([doc.leagueId]),
-        });
+        };
+        buckets.push(bucket);
+        byUid.set(row.uid, bucket);
+        if (codeKey) byCode.set(codeKey, bucket);
       } else {
         existing.leagueIds.add(doc.leagueId);
-        if (compareRankingRows(row, existing.row) < 0) {
-          existing.row = row;
+        byUid.set(row.uid, existing);
+        if (codeKey) byCode.set(codeKey, existing);
+
+        const cmp = compareRankingRows(row, existing.row);
+        const existingIsLegacy = existing.row.uid.startsWith('legacy_');
+        const rowIsLegacy = row.uid.startsWith('legacy_');
+
+        if (cmp < 0) {
+          existing.row =
+            rowIsLegacy && !existingIsLegacy
+              ? {
+                  ...row,
+                  uid: existing.row.uid,
+                  displayName: existing.row.displayName,
+                  accentColor: existing.row.accentColor,
+                }
+              : row;
           existing.bestLeagueId = doc.leagueId;
           existing.bestLeagueName = doc.leagueName;
           existing.bestLeagueVisibility = doc.visibility;
+        } else if (existingIsLegacy && !rowIsLegacy) {
+          // Prefer real user identity metadata while keeping their best score
+          existing.row = {
+            ...existing.row,
+            uid: row.uid,
+            displayName: row.displayName,
+            accentColor: row.accentColor,
+          };
+          if (cmp === 0) {
+            existing.bestLeagueId = doc.leagueId;
+            existing.bestLeagueName = doc.leagueName;
+            existing.bestLeagueVisibility = doc.visibility;
+          }
         }
       }
     }
   }
 
-  const sorted = Array.from(bestByUid.values()).sort((a, b) => compareRankingRows(a.row, b.row));
+  const sorted = buckets.sort((a, b) => compareRankingRows(a.row, b.row));
   const leaderTotal = sorted[0]?.row.total ?? 0;
   const result: GlobalRankingRow[] = [];
 

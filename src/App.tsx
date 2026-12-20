@@ -139,7 +139,11 @@ export default function App() {
   const [joiningInspected, setJoiningInspected] = useState(false);
   const initialLandingDoneRef = useRef(false);
   const currentLeagueOwnerKey = profile?.uid ?? '__guest__';
-  const [sessionBets, setSessionBets] = useState<SessionBetsDoc[]>([]);
+  const [sessionBetsState, setSessionBetsState] = useState<{
+    leagueId: string;
+    year: number;
+    docs: SessionBetsDoc[];
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('standings');
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -409,14 +413,38 @@ export default function App() {
     }
   }, [myActiveLeague?.id, leaguesLoadedFor, currentLeagueOwnerKey, profile]);
 
-  // Subscribe to session bets for active league
+  // Subscribe to session bets for active league (strictly tagged by leagueId+year to avoid stale cross-league bleed)
   useEffect(() => {
+    setSessionBetsState(null);
     if (!activeLeague) {
-      setSessionBets([]);
       return;
     }
-    return subscribeLeagueBets(activeLeague.id, year, setSessionBets);
+    let cancelled = false;
+    const targetLeagueId = activeLeague.id;
+    const targetYear = year;
+    const unsub = subscribeLeagueBets(targetLeagueId, targetYear, (docs) => {
+      if (cancelled) return;
+      setSessionBetsState({ leagueId: targetLeagueId, year: targetYear, docs });
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [activeLeague?.id, year]);
+
+  const sessionBetsLoadedForActive = Boolean(
+    activeLeague &&
+      sessionBetsState &&
+      sessionBetsState.leagueId === activeLeague.id &&
+      sessionBetsState.year === year
+  );
+
+  const sessionBets = useMemo<SessionBetsDoc[]>(() => {
+    if (!sessionBetsLoadedForActive || !sessionBetsState || !activeLeague) return [];
+    return sessionBetsState.docs.filter(
+      (d) => d.leagueId === activeLeague.id && d.year === year
+    );
+  }, [sessionBetsLoadedForActive, sessionBetsState, activeLeague?.id, year]);
 
   // Normalize legacy imported UIDs through league.legacyAliases
   const normalizedSessionBets = useMemo<SessionBetsDoc[]>(() => {
@@ -469,18 +497,35 @@ export default function App() {
     return computeRanking(scored, activeLeague?.members, effectiveSeason.calendar);
   }, [scored, activeLeague?.members, effectiveSeason]);
 
-  // Auto-publish active league scored standings into `global_standings` when member/super-admin
+  // Auto-publish active league scored standings into `global_standings` ONLY when bets belong to activeLeague+year
   useEffect(() => {
-    if (!activeLeague || !effectiveSeason || ranking.length === 0 || !profile) return;
+    if (
+      !activeLeague ||
+      !effectiveSeason ||
+      !sessionBetsLoadedForActive ||
+      ranking.length === 0 ||
+      !profile
+    ) {
+      return;
+    }
+    if (effectiveSeason.year !== year) return;
     const canPublish =
       Boolean(profile.isSuperAdmin) || activeLeague.memberIds.includes(profile.uid);
     if (!canPublish) return;
     publishLeagueGlobalStandings(activeLeague, effectiveSeason.year, ranking).catch(() => {});
-  }, [activeLeague, effectiveSeason?.year, ranking, profile]);
+  }, [activeLeague, effectiveSeason?.year, year, sessionBetsLoadedForActive, ranking, profile]);
 
   // Merge Firestore global docs with live active league ranking in memory for instant feedback
   const mergedGlobalStandings = useMemo<GlobalLeagueStandingDoc[]>(() => {
-    if (!activeLeague || !effectiveSeason || ranking.length === 0) return globalStandingsDocs;
+    if (
+      !activeLeague ||
+      !effectiveSeason ||
+      !sessionBetsLoadedForActive ||
+      effectiveSeason.year !== year ||
+      ranking.length === 0
+    ) {
+      return globalStandingsDocs;
+    }
     const liveDoc: GlobalLeagueStandingDoc = {
       docId: `${effectiveSeason.year}__${activeLeague.id}`,
       year: effectiveSeason.year,
@@ -492,7 +537,7 @@ export default function App() {
     };
     const filtered = globalStandingsDocs.filter((d) => d.leagueId !== activeLeague.id);
     return [...filtered, liveDoc];
-  }, [globalStandingsDocs, activeLeague, effectiveSeason, ranking]);
+  }, [globalStandingsDocs, activeLeague, effectiveSeason, year, sessionBetsLoadedForActive, ranking]);
 
   const handleLangChange = (code: string) => {
     setLang(code);
