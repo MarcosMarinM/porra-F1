@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Award,
   BookOpen,
+  Calendar,
   ClipboardList,
   Crown,
   Edit3,
@@ -21,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { getAvailableYears, makeResultKey } from './domain/constants';
+import { getAvailableYears, getCurrentRealYear, makeResultKey } from './domain/constants';
 import {
   DEFAULT_TRANSLATIONS,
   mergeTranslations,
@@ -46,6 +48,7 @@ import {
   createLeague,
   deleteLeague,
   findLeagueByInviteCode,
+  getFutureSeasonGpCount,
   getUserProfile,
   importGoogleSheetCsv,
   isPilotCodeAvailable,
@@ -121,6 +124,9 @@ export default function App() {
   );
 
   const [year, setYear] = useState<number>(DEFAULT_YEAR);
+  const currentRealYear = getCurrentRealYear();
+  const nextUpcomingYear = currentRealYear + 1;
+  const [nextSeasonGpCount, setNextSeasonGpCount] = useState<number>(0);
   const [season, setSeason] = useState<SeasonData | null>(null);
   const [autoLoadedSeason, setAutoLoadedSeason] = useState<SeasonData | null>(null);
   const [liveResultsPatch, setLiveResultsPatch] = useState<SeasonData['results']>({});
@@ -207,6 +213,20 @@ export default function App() {
       }
     });
   }, []);
+
+  // Check once if next season (currentRealYear + 1) already has an official calendar loaded.
+  // Automatically stops showing on Jan 1 when currentRealYear advances.
+  useEffect(() => {
+    let cancelled = false;
+    getFutureSeasonGpCount(nextUpcomingYear)
+      .then((count) => {
+        if (!cancelled) setNextSeasonGpCount(count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [nextUpcomingYear]);
 
   // Subscribe to season data in real time
   useEffect(() => {
@@ -1019,6 +1039,38 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {nextSeasonGpCount > 0 &&
+          year < nextUpcomingYear &&
+          (isLeagueScopedTab || activeTab === 'global') && (
+            <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Calendar className="w-5 h-5 text-[#e10600] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    {t('palmares_next_open_title', {
+                      year: nextUpcomingYear,
+                      count: nextSeasonGpCount,
+                    })}
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-0.5">{t('palmares_next_open_desc')}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setYear(nextUpcomingYear);
+                  if (myActiveLeague && !isInspectingExternal) {
+                    setActiveTab('submit');
+                  }
+                }}
+                className="shrink-0 px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
+              >
+                <span>{t('palmares_go_year', { year: nextUpcomingYear })}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
         {!effectiveSeason ? (
           <div className="py-20 text-center text-zinc-500 text-sm">{t('loading_telemetry')}</div>

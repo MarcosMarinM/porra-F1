@@ -467,6 +467,25 @@ export async function loadSeason(year: number): Promise<SeasonData> {
   return st.seasons[year];
 }
 
+export async function getFutureSeasonGpCount(year: number): Promise<number> {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDoc(doc(db, 'seasons', String(year)));
+      if (!snap.exists()) return 0;
+      const d = snap.data() as Partial<SeasonData>;
+      if (Array.isArray(d.calendar) && d.calendar.length > 0 && Array.isArray(d.sessions) && d.sessions.length > 0) {
+        return d.calendar.length;
+      }
+      return 0;
+    } catch {
+      return 0;
+    }
+  }
+  const st = loadDemoState();
+  const s = st.seasons[year];
+  return s && !s.isFallback && s.calendar.length > 0 ? s.calendar.length : 0;
+}
+
 export async function saveSeasonData(season: SeasonData): Promise<void> {
   const { isFallback: _ignore, ...cleanSeason } = season;
   if (isFirebaseConfigured && db) {

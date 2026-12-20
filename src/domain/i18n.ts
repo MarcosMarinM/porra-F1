@@ -912,11 +912,11 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     it: 'Stagione {year} aperta · {count} Gran Premi disponibili',
   },
   palmares_next_open_desc: {
-    es: 'Calendario oficial de OpenF1 cargado. Ya puedes enviar tus pronósticos anticipados.',
-    ca: "Calendari oficial d'OpenF1 carregat. Ja pots enviar els teus pronòstics anticipats.",
-    ext: "Calendariu oficial d'OpenF1 cargau. Ya pueis envial tus pronósticus anticipaus.",
-    en: 'Official OpenF1 calendar loaded. You can already submit early predictions.',
-    it: 'Calendario ufficiale OpenF1 caricato. Puoi già inviare i tuoi pronostici in anticipo.',
+    es: 'Calendario oficial cargado. Ya puedes enviar tus pronósticos anticipados.',
+    ca: 'Calendari oficial carregat. Ja pots enviar els teus pronòstics anticipats.',
+    ext: 'Calendariu oficial cargau. Ya pueis envial tus pronósticus anticipaus.',
+    en: 'Official calendar loaded. You can already submit early predictions.',
+    it: 'Calendario ufficiale caricato. Puoi già inviare i tuoi pronostici in anticipo.',
   },
   palmares_go_year: { es: 'Ir a {year}', ca: 'Anar al {year}', ext: 'Il a {year}', en: 'Go to {year}', it: 'Vai al {year}' },
   palmares_alltime_title: {

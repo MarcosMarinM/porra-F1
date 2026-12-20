@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calendar, Medal, Share2, Trophy } from 'lucide-react';
+import { ArrowRight, Medal, Share2, Trophy } from 'lucide-react';
 import { getAvailableYears, getCurrentRealYear } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
 import { computeRanking, scoreAllPredictions } from '../domain/scoring';
@@ -169,37 +169,10 @@ export const PalmaresView: React.FC<PalmaresViewProps> = ({
     );
   }
 
-  const nextUpcoming = seasonSummaries.find((s) => s.isFuture && s.gpCount > 0);
   const completedSeasons = seasonSummaries.filter((s) => s.ranking.length > 0);
 
   return (
     <div className="space-y-8">
-      {/* Upcoming Season Open Callout (dynamic for currentYear + 1) */}
-      {nextUpcoming && (
-        <div className="f1-panel px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Calendar className="w-5 h-5 text-[#e10600] shrink-0 mt-0.5" />
-            <div>
-              <div className="text-sm font-bold text-white">
-                {t('palmares_next_open_title', {
-                  year: nextUpcoming.year,
-                  count: nextUpcoming.gpCount,
-                })}
-              </div>
-              <p className="text-xs text-zinc-400 mt-0.5">{t('palmares_next_open_desc')}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onSelectYear(nextUpcoming.year, 'submit')}
-            className="shrink-0 px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
-          >
-            <span>{t('palmares_go_year', { year: nextUpcoming.year })}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Shareable Hall of Fame + Season-by-Season Palmares */}
       <div ref={captureRef} className="space-y-8">
         <div className="capture-only items-center justify-between gap-6 pb-3.5 border-b border-[#e10600]">
