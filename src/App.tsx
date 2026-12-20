@@ -50,6 +50,7 @@ import {
   importGoogleSheetCsv,
   isPilotCodeAvailable,
   joinLeague,
+  leaveLeague,
   linkLegacySeatAdmin,
   listLeaguesForUser,
   loadCustomTranslations,
@@ -1215,7 +1216,7 @@ export default function App() {
                   seasonYear: number;
                 }) => {
                   if (!profile) return;
-                  const created = await createLeague(profile, input);
+                  const created = await createLeague(profile, input, t);
                   await refreshLeagues();
                   setInspectedLeagueId(null);
                   setMyActiveLeagueId(created.id);
@@ -1252,6 +1253,11 @@ export default function App() {
                 }}
                 onLinkLegacySeat={async (leagueId, legacyUid, targetUid) => {
                   await linkLegacySeatAdmin(leagueId, legacyUid, targetUid);
+                  await refreshLeagues();
+                }}
+                onLeaveLeague={async (leagueId) => {
+                  if (!profile) return;
+                  await leaveLeague(leagueId, profile.uid);
                   await refreshLeagues();
                 }}
                 onDeleteLeague={async (leagueId) => {

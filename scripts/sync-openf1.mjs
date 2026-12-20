@@ -473,7 +473,26 @@ async function refreshGlobalStandingsForYear(db, year, results) {
           pilotCode: String(m?.pilotCode || fallbackCode || '???').toUpperCase(),
           displayName: m?.displayName || fallbackCode || 'Piloto',
           accentColor: m?.accentColor || '#E10600',
-          photoURL: m?.photoURL || null,
+          photoURL: null,
+          total: 0,
+          tbPlenos: 0,
+          tbWinsRace: 0,
+          tbWinsQuali: 0,
+          tbWinsSprint: 0,
+          tbWinsSq: 0,
+          tbMaz: 0,
+          tbVr: 0,
+          gpStats: {},
+        };
+        byUser.set(uid, u);
+      }
+      return u;
+    };
+
+    const ensureGp = (u, gp) => {
+      let g = u.gpStats[gp];
+      if (!g) {
+        g = {
           total: 0,
           tbPlenos: 0,
           tbWinsRace: 0,
@@ -483,9 +502,9 @@ async function refreshGlobalStandingsForYear(db, year, results) {
           tbMaz: 0,
           tbVr: 0,
         };
-        byUser.set(uid, u);
+        u.gpStats[gp] = g;
       }
-      return u;
+      return g;
     };
 
     for (const bDoc of betsSnap.docs) {
@@ -493,15 +512,19 @@ async function refreshGlobalStandingsForYear(db, year, results) {
       const entries = data.entries || {};
       for (const [k, rawEntry] of Object.entries(entries)) {
         const uid = aliases[rawEntry.uid] || aliases[k] || rawEntry.uid;
-        const resKey = `${String(rawEntry.gp || data.gp).trim()}|${String(rawEntry.sesion || data.sesion).trim()}`;
+        const gpName = String(rawEntry.gp || data.gp).trim();
+        const sesionName = String(rawEntry.sesion || data.sesion).trim();
+        const resKey = `${gpName}|${sesionName}`;
         const res = results[resKey];
         if (!res || !Array.isArray(res.posiciones) || res.posiciones.length === 0) continue;
 
         const pts = scoreEntryForGlobal(rawEntry, res, year);
         const u = ensureUser(uid, rawEntry.pilotCode);
+        const g = ensureGp(u, gpName);
         u.total += pts.ptsTotal;
+        g.total += pts.ptsTotal;
         if (
-          rawEntry.sesion === 'Carrera' &&
+          sesionName === 'Carrera' &&
           pts.ptsP1 === 6 &&
           pts.ptsP2 === 6 &&
           pts.ptsP3 === 6 &&
@@ -509,13 +532,20 @@ async function refreshGlobalStandingsForYear(db, year, results) {
           pts.ptsP5 === 6
         ) {
           u.tbPlenos += 1;
+          g.tbPlenos += 1;
         }
-        if (pts.ptsMaz > 0) u.tbMaz += 1;
-        if (pts.ptsVr > 0) u.tbVr += 1;
+        if (pts.ptsMaz > 0) {
+          u.tbMaz += 1;
+          g.tbMaz += 1;
+        }
+        if (pts.ptsVr > 0) {
+          u.tbVr += 1;
+          g.tbVr += 1;
+        }
 
-        const evKey = `${rawEntry.gp}||${rawEntry.sesion}`;
+        const evKey = `${gpName}||${sesionName}`;
         const list = byEvent.get(evKey) || [];
-        list.push({ uid, pilotCode: u.pilotCode, sesion: rawEntry.sesion, ptsTotal: pts.ptsTotal });
+        list.push({ uid, pilotCode: u.pilotCode, gp: gpName, sesion: sesionName, ptsTotal: pts.ptsTotal });
         byEvent.set(evKey, list);
       }
     }
@@ -529,10 +559,20 @@ async function refreshGlobalStandingsForYear(db, year, results) {
         if (r.ptsTotal === maxPts) {
           const u = byUser.get(r.uid);
           if (!u) continue;
-          if (r.sesion === 'Carrera') u.tbWinsRace += 1;
-          else if (r.sesion === 'Clasificación') u.tbWinsQuali += 1;
-          else if (r.sesion === 'Esprint') u.tbWinsSprint += 1;
-          else if (r.sesion === 'Clasificación del esprint') u.tbWinsSq += 1;
+          const g = ensureGp(u, r.gp);
+          if (r.sesion === 'Carrera') {
+            u.tbWinsRace += 1;
+            g.tbWinsRace += 1;
+          } else if (r.sesion === 'Clasificación') {
+            u.tbWinsQuali += 1;
+            g.tbWinsQuali += 1;
+          } else if (r.sesion === 'Esprint') {
+            u.tbWinsSprint += 1;
+            g.tbWinsSprint += 1;
+          } else if (r.sesion === 'Clasificación del esprint') {
+            u.tbWinsSq += 1;
+            g.tbWinsSq += 1;
+          }
         }
       }
     }
@@ -585,6 +625,7 @@ async function refreshGlobalStandingsForYear(db, year, results) {
         tbWinsSq: cur.tbWinsSq,
         tbMaz: cur.tbMaz,
         tbVr: cur.tbVr,
+        ...(Object.keys(cur.gpStats).length > 0 ? { gpStats: cur.gpStats } : {}),
       });
     }
 

@@ -453,6 +453,18 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Ranking unificau con toas las ligas de la plataforma. Si un pilotu compiti en varias ligas, cuenta siempri el su mejol resultau.',
     en: 'Unified leaderboard across every league on the platform. If a driver plays in multiple leagues, only their best result counts.',
   },
+  global_subtitle_gp: {
+    es: 'Ranking unificado con todas las ligas. Desde 2027 cuenta tu mejor puntuación en cada GP entre tus ligas (máximo {max} ligas por piloto).',
+    ca: 'Rànquing unificat amb totes les lligues. Des del 2027 compta la teva millor puntuació en cada GP entre les teves lligues (màxim {max} lligues per pilot).',
+    ext: 'Ranking unificau con toas las ligas. Dendi 2027 cuenta tu mejol puntuación en cá GP entri tus ligas (másimu {max} ligas por pilotu).',
+    en: 'Unified leaderboard across every league. From 2027 onwards, your best score per GP across your leagues counts (maximum {max} leagues per driver).',
+  },
+  global_gps_scored: {
+    es: '{count} GPs puntuados',
+    ca: '{count} GPs puntuats',
+    ext: '{count} GPs puntuaus',
+    en: '{count} scored GPs',
+  },
   global_capture_title: {
     es: 'CLASIFICACIÓN GLOBAL · {year}',
     ca: 'CLASSIFICACIÓ GLOBAL · {year}',
@@ -1551,6 +1563,31 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ca: 'Dades de la lliga actualitzades.',
     ext: 'Datus de la liga atualizaus.',
     en: 'League details updated.',
+  },
+  err_max_leagues_reached: {
+    es: 'Has alcanzado el máximo de {max} ligas por piloto. Sal de alguna o elimina una antes de unirte o crear otra.',
+    ca: 'Has arribat al màxim de {max} lligues per pilot. Surt d’alguna o elimina’n una abans d’unir-te o crear-ne una altra.',
+    ext: 'Has llegau al másimu de {max} ligas por pilotu. Sal d’alguna o esborra una antis d’uniti o creal otra.',
+    en: 'You have reached the maximum of {max} leagues per driver. Leave or delete a league before joining or creating another.',
+  },
+  league_limit_reached_hint: {
+    es: 'Límite de {max} ligas alcanzado. Sal de una liga o borra una para unirte a otra.',
+    ca: 'Límit de {max} lligues assolit. Surt d’una lliga o esborra’n una per unir-te a una altra.',
+    ext: 'Límiti de {max} ligas alcançau. Sal d’una liga o esborra una pa uniti a otra.',
+    en: 'Limit of {max} leagues reached. Leave or delete a league to join another.',
+  },
+  leave_league_btn: { es: 'Salir', ca: 'Sortir', ext: 'Salil', en: 'Leave' },
+  leave_league_confirm_btn: {
+    es: '¿Confirmar salida?',
+    ca: 'Confirmar sortida?',
+    ext: '¿Confirmal salía?',
+    en: 'Confirm leave?',
+  },
+  league_left_ok: {
+    es: 'Has salido de «{name}».',
+    ca: 'Has sortit de «{name}».',
+    ext: 'Has salíu de «{name}».',
+    en: 'You left “{name}”.',
   },
 
   /* --- SHARED MISC --- */

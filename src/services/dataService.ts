@@ -28,6 +28,7 @@ import {
   isValidPilotCode,
   makeResultKey,
   makeSessionDocId,
+  MAX_LEAGUES_PER_USER,
   PILOT_ACCENT_PRESETS,
   SESSION_SLUGS,
   slugify,
@@ -665,6 +666,16 @@ export async function findLeagueByInviteCode(rawCode: string): Promise<League | 
   return st.leagues.find((l) => l.inviteCode.toUpperCase() === code) ?? null;
 }
 
+async function getUserLeagueIds(uid: string): Promise<string[]> {
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'leagues'), where('memberIds', 'array-contains', uid));
+    const snaps = await getDocs(q);
+    return snaps.docs.map((d) => d.id);
+  }
+  const st = loadDemoState();
+  return st.leagues.filter((l) => l.memberIds.includes(uid)).map((l) => l.id);
+}
+
 export async function createLeague(
   creator: UserProfile,
   input: {
@@ -677,8 +688,13 @@ export async function createLeague(
     similarityLimit?: SimilarityLimit;
     allowGuestSpectators: boolean;
     seasonYear: number;
-  }
+  },
+  t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v)
 ): Promise<League> {
+  const existingIds = await getUserLeagueIds(creator.uid);
+  if (existingIds.length >= MAX_LEAGUES_PER_USER) {
+    throw new Error(t('err_max_leagues_reached', { max: MAX_LEAGUES_PER_USER }));
+  }
   const now = new Date().toISOString();
   const id = `${slugify(input.name)}-${Math.random().toString(36).slice(2, 6)}`;
   const adminMember: LeagueMember = {
@@ -777,6 +793,10 @@ export async function joinLeague(
   t: TranslateFn = (k, v) => translateKey(DEFAULT_TRANSLATIONS, k, 'es', v),
   inviteCode?: string
 ): Promise<League> {
+  const existingIds = await getUserLeagueIds(user.uid);
+  if (!existingIds.includes(leagueId) && existingIds.length >= MAX_LEAGUES_PER_USER) {
+    throw new Error(t('err_max_leagues_reached', { max: MAX_LEAGUES_PER_USER }));
+  }
   const now = new Date().toISOString();
   const normalizedCode = (inviteCode || '').trim().toUpperCase();
   const newMember: LeagueMember = {
@@ -1037,6 +1057,37 @@ export async function updateLeagueSettings(
   }
 }
 
+export async function leaveLeague(leagueId: string, uid: string): Promise<void> {
+  const now = new Date().toISOString();
+  if (isFirebaseConfigured && db) {
+    const ref = doc(db, 'leagues', leagueId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const cur = snap.data() as League;
+      if (!cur.memberIds.includes(uid) || cur.adminUid === uid) return;
+      const nextIds = cur.memberIds.filter((id) => id !== uid);
+      tx.update(ref, {
+        memberIds: nextIds,
+        [`members.${uid}`]: deleteField(),
+        memberCount: nextIds.length,
+        updatedAt: now,
+      });
+    });
+    return;
+  }
+  const st = loadDemoState();
+  const l = st.leagues.find((x) => x.id === leagueId);
+  if (l && l.adminUid !== uid && l.memberIds.includes(uid)) {
+    l.memberIds = l.memberIds.filter((id) => id !== uid);
+    delete l.members[uid];
+    l.memberCount = l.memberIds.length;
+    l.updatedAt = now;
+    saveDemoState(st);
+    notifyDemo();
+  }
+}
+
 export async function removeLeagueMember(leagueId: string, targetUid: string): Promise<void> {
   const now = new Date().toISOString();
   if (isFirebaseConfigured && db) {
@@ -1128,6 +1179,22 @@ export async function deleteLeague(leagueId: string): Promise<void> {
 
 // --- GLOBAL STANDINGS (1 lightweight doc per league/year, safe for private leagues & Spark tier) ---
 function sanitizeRankingRowForFirestore(r: RankingRow): RankingRow {
+  const cleanGpStats: RankingRow['gpStats'] = {};
+  if (r.gpStats && typeof r.gpStats === 'object') {
+    for (const [gp, st] of Object.entries(r.gpStats)) {
+      if (!st) continue;
+      cleanGpStats[gp] = {
+        total: Number(st.total) || 0,
+        tbPlenos: Number(st.tbPlenos) || 0,
+        tbWinsRace: Number(st.tbWinsRace) || 0,
+        tbWinsQuali: Number(st.tbWinsQuali) || 0,
+        tbWinsSprint: Number(st.tbWinsSprint) || 0,
+        tbWinsSq: Number(st.tbWinsSq) || 0,
+        tbMaz: Number(st.tbMaz) || 0,
+        tbVr: Number(st.tbVr) || 0,
+      };
+    }
+  }
   return {
     rank: r.rank,
     uid: r.uid,
@@ -1145,6 +1212,7 @@ function sanitizeRankingRowForFirestore(r: RankingRow): RankingRow {
     tbWinsSq: r.tbWinsSq,
     tbMaz: r.tbMaz,
     tbVr: r.tbVr,
+    ...(Object.keys(cleanGpStats).length > 0 ? { gpStats: cleanGpStats } : {}),
   };
 }
 
@@ -1172,6 +1240,7 @@ export async function publishLeagueGlobalStandings(
       x.tbWinsSq,
       x.tbMaz,
       x.tbVr,
+      x.gpStats ?? null,
     ]),
   });
 

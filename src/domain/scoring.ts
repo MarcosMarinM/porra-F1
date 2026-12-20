@@ -1,9 +1,10 @@
-import { SESSION_VALUES, getSimilarityCaps, makeResultKey } from './constants';
+import { GLOBAL_BEST_GP_START_YEAR, SESSION_VALUES, getSimilarityCaps, makeResultKey } from './constants';
 import type {
   AwardCardData,
   AwardPodiumEntry,
   GlobalLeagueStandingDoc,
   GlobalRankingRow,
+  GpStandingEntry,
   HeadToHeadStats,
   LeagueMember,
   PredictionEntry,
@@ -270,6 +271,7 @@ function computeRankingCore(
       tbWinsSq: number;
       tbMaz: number;
       tbVr: number;
+      gpStats: Record<string, GpStandingEntry>;
     }
   >();
 
@@ -287,10 +289,29 @@ function computeRankingCore(
         tbWinsSq: 0,
         tbMaz: 0,
         tbVr: 0,
+        gpStats: {},
       };
       byUser.set(uid, entry);
     }
     return entry;
+  };
+
+  const ensureGp = (u: { gpStats: Record<string, GpStandingEntry> }, gp: string): GpStandingEntry => {
+    let g = u.gpStats[gp];
+    if (!g) {
+      g = {
+        total: 0,
+        tbPlenos: 0,
+        tbWinsRace: 0,
+        tbWinsQuali: 0,
+        tbWinsSprint: 0,
+        tbWinsSq: 0,
+        tbMaz: 0,
+        tbVr: 0,
+      };
+      u.gpStats[gp] = g;
+    }
+    return g;
   };
 
   // Group by (gp, sesion) to compute session winners
@@ -298,7 +319,9 @@ function computeRankingCore(
 
   for (const row of valid) {
     const u = ensureUser(row.uid, row.pilotCode);
+    const g = ensureGp(u, row.gp);
     u.total += row.ptsTotal;
+    g.total += row.ptsTotal;
 
     if (
       row.sesion === 'Carrera' &&
@@ -309,9 +332,16 @@ function computeRankingCore(
       row.ptsP5 === 6
     ) {
       u.tbPlenos += 1;
+      g.tbPlenos += 1;
     }
-    if (row.ptsMaz > 0) u.tbMaz += 1;
-    if (row.ptsVr > 0) u.tbVr += 1;
+    if (row.ptsMaz > 0) {
+      u.tbMaz += 1;
+      g.tbMaz += 1;
+    }
+    if (row.ptsVr > 0) {
+      u.tbVr += 1;
+      g.tbVr += 1;
+    }
 
     const evKey = `${row.gp}||${row.sesion}`;
     const list = byEvent.get(evKey);
@@ -326,10 +356,20 @@ function computeRankingCore(
     for (const r of rows) {
       if (r.ptsTotal === maxPts) {
         const u = ensureUser(r.uid, r.pilotCode);
-        if (r.sesion === 'Carrera') u.tbWinsRace += 1;
-        else if (r.sesion === 'Clasificación') u.tbWinsQuali += 1;
-        else if (r.sesion === 'Esprint') u.tbWinsSprint += 1;
-        else if (r.sesion === 'Clasificación del esprint') u.tbWinsSq += 1;
+        const g = ensureGp(u, r.gp);
+        if (r.sesion === 'Carrera') {
+          u.tbWinsRace += 1;
+          g.tbWinsRace += 1;
+        } else if (r.sesion === 'Clasificación') {
+          u.tbWinsQuali += 1;
+          g.tbWinsQuali += 1;
+        } else if (r.sesion === 'Esprint') {
+          u.tbWinsSprint += 1;
+          g.tbWinsSprint += 1;
+        } else if (r.sesion === 'Clasificación del esprint') {
+          u.tbWinsSq += 1;
+          g.tbWinsSq += 1;
+        }
       }
     }
   }
@@ -386,6 +426,7 @@ function computeRankingCore(
       tbWinsSq: cur.tbWinsSq,
       tbMaz: cur.tbMaz,
       tbVr: cur.tbVr,
+      gpStats: cur.gpStats,
     });
   }
 
@@ -439,15 +480,39 @@ export function compareRankingRows(
  * (determined by total points and the 7 official tie-breakers), and ranks all unique players
  * globally with ex-aequo support.
  */
+function compareGpStats(a: GpStandingEntry, b: GpStandingEntry): number {
+  if (b.total !== a.total) return b.total - a.total;
+  if (b.tbPlenos !== a.tbPlenos) return b.tbPlenos - a.tbPlenos;
+  if (b.tbWinsRace !== a.tbWinsRace) return b.tbWinsRace - a.tbWinsRace;
+  if (b.tbWinsQuali !== a.tbWinsQuali) return b.tbWinsQuali - a.tbWinsQuali;
+  if (b.tbWinsSprint !== a.tbWinsSprint) return b.tbWinsSprint - a.tbWinsSprint;
+  if (b.tbWinsSq !== a.tbWinsSq) return b.tbWinsSq - a.tbWinsSq;
+  if (b.tbMaz !== a.tbMaz) return b.tbMaz - a.tbMaz;
+  if (b.tbVr !== a.tbVr) return b.tbVr - a.tbVr;
+  return 0;
+}
+
 export function computeGlobalRanking(
-  leagueStandings: GlobalLeagueStandingDoc[]
+  leagueStandings: GlobalLeagueStandingDoc[],
+  year?: number
 ): GlobalRankingRow[] {
+  const effectiveYear = year ?? leagueStandings[0]?.year ?? 0;
+  const useBestPerGp = effectiveYear >= GLOBAL_BEST_GP_START_YEAR;
+
+  type BestGpRecord = {
+    stats: GpStandingEntry;
+    leagueId: string;
+    leagueName: string;
+    leagueVisibility: GlobalLeagueStandingDoc['visibility'];
+  };
+
   type Bucket = {
     row: RankingRow;
     bestLeagueId: string;
     bestLeagueName: string;
     bestLeagueVisibility: GlobalLeagueStandingDoc['visibility'];
     leagueIds: Set<string>;
+    bestByGp: Map<string, BestGpRecord>;
   };
 
   const buckets: Bucket[] = [];
@@ -458,55 +523,137 @@ export function computeGlobalRanking(
     for (const row of doc.rows ?? []) {
       if (!row || !row.uid) continue;
       const codeKey = (row.pilotCode || '').trim().toUpperCase();
-      const existing = byUid.get(row.uid) ?? (codeKey ? byCode.get(codeKey) : undefined);
+      let bucket = byUid.get(row.uid) ?? (codeKey ? byCode.get(codeKey) : undefined);
 
-      if (!existing) {
-        const bucket: Bucket = {
+      if (!bucket) {
+        bucket = {
           row,
           bestLeagueId: doc.leagueId,
           bestLeagueName: doc.leagueName,
           bestLeagueVisibility: doc.visibility,
           leagueIds: new Set([doc.leagueId]),
+          bestByGp: new Map(),
         };
         buckets.push(bucket);
         byUid.set(row.uid, bucket);
         if (codeKey) byCode.set(codeKey, bucket);
       } else {
-        existing.leagueIds.add(doc.leagueId);
-        byUid.set(row.uid, existing);
-        if (codeKey) byCode.set(codeKey, existing);
+        bucket.leagueIds.add(doc.leagueId);
+        byUid.set(row.uid, bucket);
+        if (codeKey) byCode.set(codeKey, bucket);
 
-        const cmp = compareRankingRows(row, existing.row);
-        const existingIsLegacy = existing.row.uid.startsWith('legacy_');
+        const cmp = compareRankingRows(row, bucket.row);
+        const existingIsLegacy = bucket.row.uid.startsWith('legacy_');
         const rowIsLegacy = row.uid.startsWith('legacy_');
 
         if (cmp < 0) {
-          existing.row =
+          bucket.row =
             rowIsLegacy && !existingIsLegacy
               ? {
                   ...row,
-                  uid: existing.row.uid,
-                  displayName: existing.row.displayName,
-                  accentColor: existing.row.accentColor,
+                  uid: bucket.row.uid,
+                  displayName: bucket.row.displayName,
+                  accentColor: bucket.row.accentColor,
                 }
               : row;
-          existing.bestLeagueId = doc.leagueId;
-          existing.bestLeagueName = doc.leagueName;
-          existing.bestLeagueVisibility = doc.visibility;
+          bucket.bestLeagueId = doc.leagueId;
+          bucket.bestLeagueName = doc.leagueName;
+          bucket.bestLeagueVisibility = doc.visibility;
         } else if (existingIsLegacy && !rowIsLegacy) {
-          // Prefer real user identity metadata while keeping their best score
-          existing.row = {
-            ...existing.row,
+          bucket.row = {
+            ...bucket.row,
             uid: row.uid,
             displayName: row.displayName,
             accentColor: row.accentColor,
           };
           if (cmp === 0) {
-            existing.bestLeagueId = doc.leagueId;
-            existing.bestLeagueName = doc.leagueName;
-            existing.bestLeagueVisibility = doc.visibility;
+            bucket.bestLeagueId = doc.leagueId;
+            bucket.bestLeagueName = doc.leagueName;
+            bucket.bestLeagueVisibility = doc.visibility;
           }
         }
+      }
+
+      if (useBestPerGp && row.gpStats) {
+        for (const [gp, stats] of Object.entries(row.gpStats)) {
+          if (!stats) continue;
+          const prev = bucket.bestByGp.get(gp);
+          if (!prev || compareGpStats(stats, prev.stats) < 0) {
+            bucket.bestByGp.set(gp, {
+              stats,
+              leagueId: doc.leagueId,
+              leagueName: doc.leagueName,
+              leagueVisibility: doc.visibility,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // From 2027 onwards, sum each pilot's best GP result across their leagues
+  if (useBestPerGp) {
+    for (const bucket of buckets) {
+      if (bucket.bestByGp.size === 0) continue;
+      let total = 0;
+      let tbPlenos = 0;
+      let tbWinsRace = 0;
+      let tbWinsQuali = 0;
+      let tbWinsSprint = 0;
+      let tbWinsSq = 0;
+      let tbMaz = 0;
+      let tbVr = 0;
+
+      const contribByLeague = new Map<
+        string,
+        { pts: number; gps: number; name: string; visibility: GlobalLeagueStandingDoc['visibility'] }
+      >();
+
+      for (const rec of bucket.bestByGp.values()) {
+        total += rec.stats.total;
+        tbPlenos += rec.stats.tbPlenos;
+        tbWinsRace += rec.stats.tbWinsRace;
+        tbWinsQuali += rec.stats.tbWinsQuali;
+        tbWinsSprint += rec.stats.tbWinsSprint;
+        tbWinsSq += rec.stats.tbWinsSq;
+        tbMaz += rec.stats.tbMaz;
+        tbVr += rec.stats.tbVr;
+
+        const c = contribByLeague.get(rec.leagueId);
+        if (c) {
+          c.pts += rec.stats.total;
+          c.gps += 1;
+        } else {
+          contribByLeague.set(rec.leagueId, {
+            pts: rec.stats.total,
+            gps: 1,
+            name: rec.leagueName,
+            visibility: rec.leagueVisibility,
+          });
+        }
+      }
+
+      const topContrib = Array.from(contribByLeague.entries()).sort((a, b) => {
+        if (b[1].pts !== a[1].pts) return b[1].pts - a[1].pts;
+        if (b[1].gps !== a[1].gps) return b[1].gps - a[1].gps;
+        return a[1].name.localeCompare(b[1].name);
+      })[0];
+
+      bucket.row = {
+        ...bucket.row,
+        total,
+        tbPlenos,
+        tbWinsRace,
+        tbWinsQuali,
+        tbWinsSprint,
+        tbWinsSq,
+        tbMaz,
+        tbVr,
+      };
+      if (topContrib) {
+        bucket.bestLeagueId = topContrib[0];
+        bucket.bestLeagueName = topContrib[1].name;
+        bucket.bestLeagueVisibility = topContrib[1].visibility;
       }
     }
   }
@@ -544,6 +691,7 @@ export function computeGlobalRanking(
       bestLeagueName: item.bestLeagueName,
       bestLeagueVisibility: item.bestLeagueVisibility,
       leaguesCount: item.leagueIds.size,
+      ...(item.bestByGp.size > 0 ? { gpsCount: item.bestByGp.size } : {}),
     });
   }
 

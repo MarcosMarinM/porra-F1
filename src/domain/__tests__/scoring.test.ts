@@ -608,6 +608,117 @@ describe('validaciones de piloto, premios, evolución, H2H y heatmap', () => {
     expect(evaRow.leaguesCount).toBe(3);
   });
 
+  it('computeGlobalRanking (2027+): suma el mejor resultado en cada GP entre ligas (incluidos cambios de liga)', () => {
+    const emptyTb = {
+      tbPlenos: 0,
+      tbWinsRace: 0,
+      tbWinsQuali: 0,
+      tbWinsSprint: 0,
+      tbWinsSq: 0,
+      tbMaz: 0,
+      tbVr: 0,
+    };
+    const docs2027: GlobalLeagueStandingDoc[] = [
+      {
+        docId: '2027__liga-a',
+        year: 2027,
+        leagueId: 'liga-a',
+        leagueName: 'Liga A',
+        visibility: 'private',
+        updatedAt: '2027-05-01T00:00:00Z',
+        rows: [
+          {
+            rank: 1,
+            uid: 'u_mmm',
+            pilotCode: 'MMM',
+            total: 40,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            ...emptyTb,
+            tbPlenos: 1,
+            gpStats: {
+              'Australian Grand Prix': { ...emptyTb, total: 18 },
+              'Chinese Grand Prix': { ...emptyTb, total: 22, tbPlenos: 1 },
+            },
+          },
+          {
+            rank: 2,
+            uid: 'u_eva',
+            pilotCode: 'EVA',
+            total: 39,
+            gapToLeader: 1,
+            gapToAhead: 1,
+            ...emptyTb,
+            gpStats: {
+              'Australian Grand Prix': { ...emptyTb, total: 15 },
+              'Chinese Grand Prix': { ...emptyTb, total: 24 },
+            },
+          },
+        ],
+      },
+      {
+        docId: '2027__liga-b',
+        year: 2027,
+        leagueId: 'liga-b',
+        leagueName: 'Liga B',
+        visibility: 'public',
+        updatedAt: '2027-05-01T00:00:00Z',
+        rows: [
+          // MMM se unió en la carrera 3: en Liga B solo tiene GP 3 y GP 4 (55 pts), pero en el global suma GP 1+2+3+4 = 95 pts
+          {
+            rank: 1,
+            uid: 'u_mmm',
+            pilotCode: 'MMM',
+            total: 55,
+            gapToLeader: 0,
+            gapToAhead: 0,
+            ...emptyTb,
+            tbWinsRace: 1,
+            gpStats: {
+              'Japanese Grand Prix': { ...emptyTb, total: 30, tbWinsRace: 1 },
+              'Bahrain Grand Prix': { ...emptyTb, total: 25 },
+            },
+          },
+          // EVA jugó GP 1 y GP 2 en ambas ligas: en el global coge el mejor de cada GP (28 en Aus de Liga B + 24 en China de Liga A = 52 pts)
+          {
+            rank: 2,
+            uid: 'u_eva',
+            pilotCode: 'EVA',
+            total: 38,
+            gapToLeader: 17,
+            gapToAhead: 17,
+            ...emptyTb,
+            gpStats: {
+              'Australian Grand Prix': { ...emptyTb, total: 28 },
+              'Chinese Grand Prix': { ...emptyTb, total: 10 },
+            },
+          },
+        ],
+      },
+    ];
+
+    const global2027 = computeGlobalRanking(docs2027, 2027);
+    expect(global2027).toHaveLength(2);
+    expect(global2027[0].pilotCode).toBe('MMM');
+    expect(global2027[0].total).toBe(95);
+    expect(global2027[0].tbPlenos).toBe(1);
+    expect(global2027[0].tbWinsRace).toBe(1);
+    expect(global2027[0].gpsCount).toBe(4);
+    expect(global2027[0].leaguesCount).toBe(2);
+    expect(global2027[0].bestLeagueId).toBe('liga-b');
+
+    expect(global2027[1].pilotCode).toBe('EVA');
+    expect(global2027[1].total).toBe(52);
+    expect(global2027[1].gpsCount).toBe(2);
+    expect(global2027[1].leaguesCount).toBe(2);
+
+    // En <= 2026 sigue usando el modo clásico (mejor liga entera)
+    const global2026 = computeGlobalRanking(docs2027, 2026);
+    expect(global2026[0].pilotCode).toBe('MMM');
+    expect(global2026[0].total).toBe(55);
+    expect(global2026[1].total).toBe(39);
+  });
+
   it('i18n: todas las claves tienen traducción en castellano, catalán, extremeño e inglés con mismos placeholders', () => {
     const keys = Object.keys(DEFAULT_TRANSLATIONS).filter((k) => k !== '_config');
     expect(keys.length).toBeGreaterThan(150);

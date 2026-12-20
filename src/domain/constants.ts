@@ -209,6 +209,10 @@ export function generateInviteCode(): string {
 
 export const MAX_PLAYERS_FOR_SIMILARITY_RULE = 10;
 
+export const MAX_LEAGUES_PER_USER = 5;
+
+export const GLOBAL_BEST_GP_START_YEAR = 2027;
+
 export const SIMILARITY_LEVELS: SimilarityLimit[] = [0, 100, 75, 60];
 
 export function canLeagueUseSimilarityRule(league: {

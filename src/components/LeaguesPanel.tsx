@@ -7,6 +7,7 @@ import {
   Eye,
   Globe,
   Lock,
+  LogOut,
   Minus,
   Plus,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   generateInviteCode,
   getEffectiveSimilarityLimit,
   getRecommendedSimilarityConfig,
+  MAX_LEAGUES_PER_USER,
   MAX_PLAYERS_FOR_SIMILARITY_RULE,
   SIMILARITY_LEVELS,
 } from '../domain/constants';
@@ -53,6 +55,7 @@ interface LeaguesPanelProps {
   onUpdateLeague: (leagueId: string, patch: Partial<League>) => Promise<void>;
   onKickMember: (leagueId: string, uid: string) => Promise<void>;
   onLinkLegacySeat?: (leagueId: string, legacyUid: string, targetUid: string) => Promise<void>;
+  onLeaveLeague: (leagueId: string) => Promise<void>;
   onDeleteLeague: (leagueId: string) => Promise<void>;
   onRequestSignIn: () => void;
 }
@@ -245,6 +248,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   onUpdateLeague,
   onKickMember,
   onLinkLegacySeat,
+  onLeaveLeague,
   onDeleteLeague,
   onRequestSignIn,
 }) => {
@@ -254,6 +258,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'info' | 'err'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<League | null>(null);
+  const [confirmLeaveId, setConfirmLeaveId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [savingDetails, setSavingDetails] = useState(false);
@@ -270,6 +275,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [similarityLimit, setSimilarityLimit] = useState<SimilarityLimit>(75);
 
   const activeLeague = myLeagues.find((l) => l.id === activeLeagueId) ?? null;
+  const isAtLeagueLimit = Boolean(user && myLeagues.length >= MAX_LEAGUES_PER_USER);
   const isActiveAdmin = Boolean(user && activeLeague && activeLeague.adminUid === user.uid);
 
   useEffect(() => {
@@ -468,8 +474,10 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
           <button
             type="button"
+            disabled={!showCreate && isAtLeagueLimit}
             onClick={() => (user ? setShowCreate((v) => !v) : onRequestSignIn())}
-            className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            title={isAtLeagueLimit ? t('league_limit_reached_hint', { max: MAX_LEAGUES_PER_USER }) : undefined}
+            className="px-4 py-2 rounded-md bg-[#e10600] hover:bg-[#c90500] disabled:opacity-35 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{showCreate ? t('cancel_btn') : t('new_league_btn')}</span>
@@ -697,10 +705,15 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
       {/* My Leagues (signed-in users) OR compact sign-in prompt (guests) */}
       {user ? (
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-400">
-              {t('my_leagues_title')} ({myLeagues.length})
+              {t('my_leagues_title')} ({myLeagues.length}/{MAX_LEAGUES_PER_USER})
             </h3>
+            {isAtLeagueLimit && (
+              <span className="text-[11px] text-zinc-400">
+                {t('league_limit_reached_hint', { max: MAX_LEAGUES_PER_USER })}
+              </span>
+            )}
           </div>
 
           {myLeagues.length === 0 ? (
@@ -770,31 +783,74 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                       </div>
                     </div>
 
-                    {league.inviteCode && (
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono-f1 text-xs text-zinc-400">{league.inviteCode}</span>
+                    <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                      {league.inviteCode && (
+                        <>
+                          <span className="font-mono-f1 text-xs text-zinc-400">
+                            {league.inviteCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyInviteLink(league);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
+                          >
+                            {copiedId === league.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>{t('copied_btn')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>{t('invite_btn')}</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                      {!isAdmin && (
                         <button
                           type="button"
-                          onClick={(e) => {
+                          disabled={busy}
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            copyInviteLink(league);
+                            if (confirmLeaveId !== league.id) {
+                              setConfirmLeaveId(league.id);
+                              return;
+                            }
+                            setBusy(true);
+                            setFeedback(null);
+                            try {
+                              await onLeaveLeague(league.id);
+                              setConfirmLeaveId(null);
+                              setFeedback({
+                                type: 'info',
+                                text: t('league_left_ok', { name: league.name }),
+                              });
+                            } catch (err: unknown) {
+                              setFeedback({ type: 'err', text: (err as Error).message });
+                            } finally {
+                              setBusy(false);
+                            }
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 hover:border-white/25 text-xs font-medium text-zinc-200 cursor-pointer"
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+                            confirmLeaveId === league.id
+                              ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                              : 'border-white/10 hover:border-red-500/35 text-zinc-400 hover:text-red-300'
+                          }`}
                         >
-                          {copiedId === league.id ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>{t('copied_btn')}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>{t('invite_btn')}</span>
-                            </>
-                          )}
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>
+                            {confirmLeaveId === league.id
+                              ? t('leave_league_confirm_btn')
+                              : t('leave_league_btn')}
+                          </span>
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1249,7 +1305,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                         {isPublic ? (
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || isAtLeagueLimit}
+                            title={
+                              isAtLeagueLimit
+                                ? t('league_limit_reached_hint', { max: MAX_LEAGUES_PER_USER })
+                                : undefined
+                            }
                             onClick={async () => {
                               if (!user) {
                                 onRequestSignIn();
@@ -1268,7 +1329,7 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                                 setBusy(false);
                               }
                             }}
-                            className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 text-black font-semibold text-xs cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 disabled:opacity-35 disabled:cursor-not-allowed text-black font-semibold text-xs cursor-pointer"
                           >
                             {t('join_btn')}
                           </button>

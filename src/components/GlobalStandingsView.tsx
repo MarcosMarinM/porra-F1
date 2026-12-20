@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Globe, Lock, Medal, Share2, Trophy } from 'lucide-react';
+import { GLOBAL_BEST_GP_START_YEAR, MAX_LEAGUES_PER_USER } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
 import { computeGlobalRanking } from '../domain/scoring';
 import type { GlobalLeagueStandingDoc, UserProfile } from '../domain/types';
@@ -24,7 +25,11 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
   const captureRef = useRef<HTMLDivElement>(null);
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
 
-  const globalRanking = useMemo(() => computeGlobalRanking(leagueStandings), [leagueStandings]);
+  const globalRanking = useMemo(
+    () => computeGlobalRanking(leagueStandings, year),
+    [leagueStandings, year]
+  );
+  const usesBestPerGp = year >= GLOBAL_BEST_GP_START_YEAR;
   const leaguesCount = useMemo(
     () => leagueStandings.filter((d) => (d.rows?.length ?? 0) > 0).length,
     [leagueStandings]
@@ -38,7 +43,11 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
             <Globe className="w-6 h-6 text-[#e10600]" />
             <span>{t('global_title', { year })}</span>
           </h2>
-          <p className="text-sm text-zinc-400 mt-1 max-w-2xl">{t('global_subtitle')}</p>
+          <p className="text-sm text-zinc-400 mt-1 max-w-2xl">
+            {usesBestPerGp
+              ? t('global_subtitle_gp', { max: MAX_LEAGUES_PER_USER })
+              : t('global_subtitle')}
+          </p>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono-f1 text-zinc-400 shrink-0">
@@ -201,6 +210,13 @@ export const GlobalStandingsView: React.FC<GlobalStandingsViewProps> = ({
                         )}
                       </div>
                       <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono-f1 text-zinc-400">
+                        {typeof row.gpsCount === 'number' && row.gpsCount > 0 && (
+                          <span>
+                            <strong className="text-zinc-200">
+                              {t('global_gps_scored', { count: row.gpsCount })}
+                            </strong>
+                          </span>
+                        )}
                         <span>
                           {t('tb_plenos')}: <strong className="text-white">{row.tbPlenos}</strong>
                         </span>

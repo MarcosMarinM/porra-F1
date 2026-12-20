@@ -160,6 +160,17 @@ export interface ScoredPrediction extends PredictionEntry {
   conResultado: boolean;
 }
 
+export interface GpStandingEntry {
+  total: number;
+  tbPlenos: number;
+  tbWinsRace: number;
+  tbWinsQuali: number;
+  tbWinsSprint: number;
+  tbWinsSq: number;
+  tbMaz: number;
+  tbVr: number;
+}
+
 export interface RankingRow {
   rank: number;
   uid: string;
@@ -177,6 +188,7 @@ export interface RankingRow {
   tbWinsSq: number;
   tbMaz: number;
   tbVr: number;
+  gpStats?: Record<string, GpStandingEntry>;
   rankDelta?: number; // vs previous GP (+2 means gained 2 places)
 }
 
@@ -195,6 +207,7 @@ export interface GlobalRankingRow extends RankingRow {
   bestLeagueName: string;
   bestLeagueVisibility: LeagueVisibility;
   leaguesCount: number;
+  gpsCount?: number;
 }
 
 export interface SimilarityConflict {
