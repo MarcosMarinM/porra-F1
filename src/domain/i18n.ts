@@ -31,10 +31,10 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     en: 'LA CARRERA MÁS SURREALIST',
   },
   app_tagline: {
-    es: 'Porra de Fórmula 1 con ligas públicas y privadas, parque cerrado y puntuación oficial de OpenF1.',
-    ca: "Porra de Fórmula 1 amb lligues públiques i privades, parc tancat i puntuació oficial d'OpenF1.",
-    ext: "Porra de Fórmula 1 con ligas públicas y privás, parqui cerrau y puntuación oficial d'OpenF1.",
-    en: 'Formula 1 predictions with public and private leagues, parc fermé, and official OpenF1 scoring.',
+    es: 'Porra de Fórmula 1 con ligas públicas y privadas, estadísticas y clasificación global.',
+    ca: 'Porra de Fórmula 1 amb lligues públiques i privades, estadístiques i classificació global.',
+    ext: 'Porra de Fórmula 1 con ligas públicas y privás, estadísticas y clasificación global.',
+    en: 'Formula 1 predictions with public and private leagues, analytics, and global standings.',
   },
   panel_title: {
     es: 'Panel de control',
