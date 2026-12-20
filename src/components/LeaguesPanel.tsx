@@ -1027,11 +1027,18 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
                 {t('league_members_title', { count: activeLeague.memberCount })}
               </div>
               <div className="divide-y divide-white/[0.05] border border-white/[0.06] rounded-md">
-                {Object.values(activeLeague.members).map((m) => {
-                  const isLegacySeat = Boolean(m.isLegacy || m.uid.startsWith('legacy_'));
-                  const realMembers = Object.values(activeLeague.members).filter(
-                    (x) => !x.isLegacy && !x.uid.startsWith('legacy_')
-                  );
+                {[...Object.values(activeLeague.members)]
+                  .sort((a, b) => {
+                    if (a.uid === activeLeague.adminUid) return -1;
+                    if (b.uid === activeLeague.adminUid) return 1;
+                    const byCode = a.pilotCode.localeCompare(b.pilotCode);
+                    return byCode !== 0 ? byCode : a.uid.localeCompare(b.uid);
+                  })
+                  .map((m) => {
+                    const isLegacySeat = Boolean(m.isLegacy || m.uid.startsWith('legacy_'));
+                    const realMembers = [...Object.values(activeLeague.members)]
+                      .filter((x) => !x.isLegacy && !x.uid.startsWith('legacy_'))
+                      .sort((a, b) => a.pilotCode.localeCompare(b.pilotCode));
                   return (
                     <div
                       key={m.uid}

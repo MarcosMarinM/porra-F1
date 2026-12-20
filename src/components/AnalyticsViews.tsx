@@ -191,10 +191,12 @@ export const HeadToHeadView: React.FC<{
     if (ranking.length >= 2) {
       return ranking.map((r) => ({ uid: r.uid, code: r.pilotCode }));
     }
-    return Object.values(league?.members ?? {}).map((m) => ({
-      uid: m.uid,
-      code: m.pilotCode,
-    }));
+    return [...Object.values(league?.members ?? {})]
+      .sort((a, b) => a.pilotCode.localeCompare(b.pilotCode))
+      .map((m) => ({
+        uid: m.uid,
+        code: m.pilotCode,
+      }));
   }, [ranking, league?.members]);
 
   const [uidA, setUidA] = useState(pilots[0]?.uid ?? '');
@@ -700,7 +702,9 @@ export const HistoryView: React.FC<{
           </div>
 
           <div className="divide-y divide-white/[0.06] border border-white/[0.06] rounded-md">
-            {Object.values(league?.members ?? {}).map((m) => {
+            {[...Object.values(league?.members ?? {})]
+              .sort((a, b) => a.pilotCode.localeCompare(b.pilotCode))
+              .map((m) => {
               const hasBet = Boolean(betDoc?.entries?.[m.uid]);
               const isMe = user?.uid === m.uid;
               return (
