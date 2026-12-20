@@ -1458,6 +1458,24 @@ export const DEFAULT_TRANSLATIONS: TranslationsBundle = {
     ext: 'Estás consultandu esta liga en mou namás letura. Vuelvi a tu liga ativa pa envial tu pronósticu o úneti dendi Ligas.',
     en: 'You are viewing this league in read-only mode. Switch back to your active league to submit picks, or join from Leagues.',
   },
+  league_already_member: {
+    es: 'Ya formas parte de «{name}».',
+    ca: 'Ja formes part de «{name}».',
+    ext: 'Ya formas parti de «{name}».',
+    en: 'You are already a member of “{name}”.',
+  },
+  league_details_title: {
+    es: 'Nombre y descripción',
+    ca: 'Nom i descripció',
+    ext: 'Nombri y descrición',
+    en: 'Name and description',
+  },
+  league_details_saved_ok: {
+    es: 'Datos de la liga actualizados.',
+    ca: 'Dades de la lliga actualitzades.',
+    ext: 'Datus de la liga atualizaus.',
+    en: 'League details updated.',
+  },
 
   /* --- SHARED MISC --- */
   err_duplicate: {

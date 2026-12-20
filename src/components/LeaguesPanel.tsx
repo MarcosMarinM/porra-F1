@@ -44,7 +44,7 @@ interface LeaguesPanelProps {
     allowGuestSpectators: boolean;
     seasonYear: number;
   }) => Promise<void>;
-  onJoinByCode: (code: string) => Promise<void>;
+  onJoinByCode: (code: string) => Promise<{ name: string; alreadyMember: boolean }>;
   onJoinPublic: (leagueId: string) => Promise<void>;
   onUpdateLeague: (leagueId: string, patch: Partial<League>) => Promise<void>;
   onKickMember: (leagueId: string, uid: string) => Promise<void>;
@@ -228,9 +228,12 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
   const [showCreate, setShowCreate] = useState(false);
   const [inviteInput, setInviteInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'info' | 'err'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<League | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [savingDetails, setSavingDetails] = useState(false);
 
   const [dirFilter, setDirFilter] = useState<'all' | 'public' | 'private'>('all');
   const [dirSort, setDirSort] = useState<'popular' | 'recent' | 'alpha'>('popular');
@@ -245,6 +248,11 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
 
   const activeLeague = myLeagues.find((l) => l.id === activeLeagueId) ?? null;
   const isActiveAdmin = Boolean(user && activeLeague && activeLeague.adminUid === user.uid);
+
+  useEffect(() => {
+    setEditName(activeLeague?.name ?? '');
+    setEditDescription(activeLeague?.description ?? '');
+  }, [activeLeague?.id, activeLeague?.name, activeLeague?.description]);
   const createCanUseSimilarity = canLeagueUseSimilarityRule({
     visibility,
     maxPlayers: visibility === 'public' ? null : maxPlayers,
@@ -323,9 +331,21 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
     setBusy(true);
     setFeedback(null);
     try {
-      await onJoinByCode(inviteInput.trim());
+      const result = await onJoinByCode(inviteInput.trim());
       setInviteInput('');
-      setFeedback({ type: 'ok', text: t('league_joined_ok') });
+      if (result.alreadyMember) {
+        setFeedback({
+          type: 'info',
+          text: t('league_already_member', { name: result.name }),
+        });
+      } else {
+        setFeedback({
+          type: 'ok',
+          text: result.name
+            ? t('league_joined_named_ok', { name: result.name })
+            : t('league_joined_ok'),
+        });
+      }
     } catch (err: unknown) {
       setFeedback({ type: 'err', text: (err as Error).message });
     } finally {
@@ -412,7 +432,9 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
           className={`px-4 py-3 rounded-md text-sm border ${
             feedback.type === 'ok'
               ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
-              : 'bg-red-500/10 border-red-500/25 text-red-200'
+              : feedback.type === 'info'
+                ? 'bg-white/[0.04] border-white/15 text-zinc-200'
+                : 'bg-red-500/10 border-red-500/25 text-red-200'
           }`}
         >
           {feedback.text}
@@ -732,6 +754,79 @@ export const LeaguesPanel: React.FC<LeaguesPanelProps> = ({
           </h3>
 
           <div className="f1-panel divide-y divide-white/[0.06] px-5">
+            {/* Editable Name & Description */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const trimmedName = editName.trim();
+                const trimmedDesc = editDescription.trim();
+                if (trimmedName.length < 2) {
+                  setFeedback({ type: 'err', text: t('league_name_min_err') });
+                  return;
+                }
+                setSavingDetails(true);
+                setFeedback(null);
+                try {
+                  await onUpdateLeague(activeLeague.id, {
+                    name: trimmedName,
+                    description: trimmedDesc,
+                  });
+                  setFeedback({ type: 'ok', text: t('league_details_saved_ok') });
+                } catch (err: unknown) {
+                  setFeedback({ type: 'err', text: (err as Error).message });
+                } finally {
+                  setSavingDetails(false);
+                }
+              }}
+              className="py-4 space-y-3"
+            >
+              <div className="text-sm font-semibold text-white">{t('league_details_title')}</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {t('league_name_label')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full bg-[#0b0b0e] border border-white/12 focus:border-white/35 rounded-md px-3 py-1.5 text-sm text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {t('league_desc_label')}{' '}
+                    <span className="text-zinc-500">{t('optional_label')}</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder={t('league_desc_placeholder')}
+                    className="w-full bg-[#0b0b0e] border border-white/12 focus:border-white/35 rounded-md px-3 py-1.5 text-sm text-white outline-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={
+                    savingDetails ||
+                    editName.trim().length < 2 ||
+                    (editName.trim() === activeLeague.name.trim() &&
+                      editDescription.trim() === (activeLeague.description || '').trim())
+                  }
+                  className="px-3.5 py-1.5 rounded-md bg-white hover:bg-zinc-200 disabled:opacity-35 text-black font-semibold text-xs cursor-pointer"
+                >
+                  {savingDetails ? t('profile_saving') : t('profile_save_changes')}
+                </button>
+              </div>
+            </form>
+
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-white">

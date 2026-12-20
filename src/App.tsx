@@ -366,6 +366,12 @@ export default function App() {
           setBannerMsg(t('invite_not_found', { code }));
           return;
         }
+        if (league.memberIds.includes(profile.uid)) {
+          setInspectedLeagueId(null);
+          setMyActiveLeagueId(league.id);
+          setBannerMsg(t('league_already_member', { name: league.name }));
+          return;
+        }
         const joined = await joinLeague(league.id, profile, t, code);
         await refreshLeagues();
         setInspectedLeagueId(null);
@@ -1168,13 +1174,19 @@ export default function App() {
                   setMyActiveLeagueId(created.id);
                 }}
                 onJoinByCode={async (code) => {
-                  if (!profile) return;
+                  if (!profile) return { name: '', alreadyMember: false };
                   const target = await findLeagueByInviteCode(code);
                   if (!target) throw new Error(t('err_no_league_with_code', { code }));
+                  if (target.memberIds.includes(profile.uid)) {
+                    setInspectedLeagueId(null);
+                    setMyActiveLeagueId(target.id);
+                    return { name: target.name, alreadyMember: true };
+                  }
                   const joined = await joinLeague(target.id, profile, t, code);
                   await refreshLeagues();
                   setInspectedLeagueId(null);
                   setMyActiveLeagueId(joined.id);
+                  return { name: joined.name, alreadyMember: false };
                 }}
                 onJoinPublic={async (leagueId) => {
                   if (!profile) return;
