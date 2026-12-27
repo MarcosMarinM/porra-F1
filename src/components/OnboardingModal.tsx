@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, LogOut, X } from 'lucide-react';
 import { isValidPilotCode, PILOT_ACCENT_PRESETS } from '../domain/constants';
 import type { TranslateFn } from '../domain/i18n';
 import { PilotCodeBadge } from './DriverBadge';
@@ -14,6 +14,7 @@ interface OnboardingModalProps {
   t: TranslateFn;
   checkCodeAvailable?: (code: string) => Promise<boolean>;
   onCancel?: () => void;
+  onSignOut?: () => void;
   onSave: (data: { pilotCode: string; accentColor: string; displayName: string }) => Promise<void>;
 }
 
@@ -46,6 +47,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   t,
   checkCodeAvailable,
   onCancel,
+  onSignOut,
   onSave,
 }) => {
   const suggested = initialCode ? sanitizePilotInput(initialCode) : suggestCodeFromName(displayName);
@@ -124,7 +126,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">{email}</p>
           </div>
-          {isEdit && onCancel && (
+          {isEdit && onCancel ? (
             <button
               type="button"
               onClick={onCancel}
@@ -132,7 +134,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
-          )}
+          ) : !isEdit && onSignOut ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="p-1.5 rounded text-zinc-400 hover:text-white cursor-pointer"
+              title={t('logout')}
+              aria-label={t('logout')}
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          ) : null}
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">

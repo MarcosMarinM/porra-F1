@@ -13,11 +13,11 @@ This guide explains how to deploy your own instance of the application on the **
 
 ---
 
-## Step 2 — Enable Google Sign-In (Firebase Authentication)
+## Step 2 — Enable Authentication providers (Google & Email/Password)
 
 1. In the left navigation menu, go to **Build → Authentication** and select **Get started**.
-2. Under **Sign-in method**, select **Google** and toggle **Enable**.
-3. Pick a project support email address and select **Save**.
+2. Under **Sign-in method**, enable **Google** (pick a project support email address and select **Save**).
+3. Under **Sign-in method**, select **Add new provider → Email/Password**, toggle **Enable** (leave Email link disabled), and select **Save**.
 4. Under **Settings → Authorised domains**, verify that `localhost`, `<your-project-id>.web.app`, and `<your-project-id>.firebaseapp.com` (plus any custom Hosting site or domain you configure) are listed.
 
 ---

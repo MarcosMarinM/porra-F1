@@ -19,7 +19,6 @@ import {
   Swords,
   TrendingUp,
   Trophy,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -59,12 +58,15 @@ import {
   loadCustomTranslations,
   publishLeagueGlobalStandings,
   removeLeagueMember,
+  requestPasswordReset,
   saveCustomTranslations,
   saveResultOverride,
   saveSeasonData,
   saveUserProfile,
+  signInWithEmail,
   signInWithGoogle,
   signOutUser,
+  signUpWithEmail,
   submitPrediction,
   subscribeAuth,
   subscribeGlobalStandings,
@@ -79,6 +81,7 @@ import {
   fetchSingleSessionResultFromOpenF1,
 } from './services/openf1';
 import { AdminRaceControl } from './components/AdminRaceControl';
+import { AuthModal, AuthPanel } from './components/AuthPanel';
 import {
   AwardsView,
   EvolutionView,
@@ -117,6 +120,7 @@ export default function App() {
   const [profileChecked, setProfileChecked] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [guestMode, setGuestMode] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
   const [translations, setTranslations] = useState<TranslationsBundle>(DEFAULT_TRANSLATIONS);
   const [lang, setLang] = useState<string>(
@@ -198,9 +202,10 @@ export default function App() {
       setAuthLoaded(true);
       if (u) {
         setGuestMode(false);
+        setShowAuthModal(false);
         setProfileChecked(false);
         try {
-          const prof = await getUserProfile(u.uid);
+          const prof = await getUserProfile(u.uid, u.emailVerified);
           setProfile(prof);
         } catch {
           setProfile(null);
@@ -565,12 +570,21 @@ export default function App() {
     localStorage.setItem('porra_f1_lang', code);
   };
 
-  const handleGoogleLogin = async (demoNewUser = false) => {
-    try {
-      await signInWithGoogle(demoNewUser);
-    } catch (err: unknown) {
-      setBannerMsg((err as Error).message || t('google_login_error'));
-    }
+  const handleGoogleLogin = async (demoNewUser = false): Promise<boolean> => {
+    const session = await signInWithGoogle(demoNewUser, t);
+    return Boolean(session);
+  };
+
+  const handleEmailLogin = async (email: string, password: string) => {
+    await signInWithEmail(email, password, t);
+  };
+
+  const handleEmailSignup = async (email: string, password: string) => {
+    await signUpWithEmail(email, password, lang, t);
+  };
+
+  const handlePasswordReset = async (email: string) => {
+    await requestPasswordReset(email, lang, t);
   };
 
   const handleSaveProfile = async (data: {
@@ -656,25 +670,14 @@ export default function App() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => handleGoogleLogin(false)}
-              className="w-full py-2.5 px-4 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{t('login_google')}</span>
-            </button>
-
-            {!isFirebaseConfigured && (
-              <button
-                type="button"
-                onClick={() => handleGoogleLogin(true)}
-                className="w-full py-2.5 px-4 rounded-md bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{t('demo_simulate_signup')}</span>
-              </button>
-            )}
+            <AuthPanel
+              t={t}
+              onSignInEmail={handleEmailLogin}
+              onSignUpEmail={handleEmailSignup}
+              onResetPassword={handlePasswordReset}
+              onSignInGoogle={handleGoogleLogin}
+              isDemoMode={!isFirebaseConfigured}
+            />
 
             <button
               type="button"
@@ -764,8 +767,20 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {showAuthModal && !authUser && (
+        <AuthModal
+          t={t}
+          onSignInEmail={handleEmailLogin}
+          onSignUpEmail={handleEmailSignup}
+          onResetPassword={handlePasswordReset}
+          onSignInGoogle={handleGoogleLogin}
+          isDemoMode={!isFirebaseConfigured}
+          onClose={() => setShowAuthModal(false)}
+          onOpenPrivacy={() => setShowPrivacy(true)}
+        />
+      )}
       {showPrivacy && <PrivacyModal t={t} onClose={() => setShowPrivacy(false)} />}
-      {/* First-time Google Onboarding OR Edit Profile Modal */}
+      {/* First-time Onboarding OR Edit Profile Modal */}
       {authUser && profileChecked && (!profile || editingProfile) && (
         <OnboardingModal
           email={authUser.email}
@@ -776,6 +791,7 @@ export default function App() {
           t={t}
           checkCodeAvailable={(code) => isPilotCodeAvailable(code, authUser.uid)}
           onCancel={profile ? () => setEditingProfile(false) : undefined}
+          onSignOut={!profile ? () => signOutUser() : undefined}
           onSave={handleSaveProfile}
         />
       )}
@@ -935,7 +951,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => handleGoogleLogin(false)}
+                onClick={() => setShowAuthModal(true)}
                 className="px-3 py-1.5 rounded-md bg-[#e10600] hover:bg-[#c90500] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -1000,7 +1016,7 @@ export default function App() {
                   disabled={joiningInspected}
                   onClick={async () => {
                     if (!profile) {
-                      handleGoogleLogin(false);
+                      setShowAuthModal(true);
                       return;
                     }
                     setJoiningInspected(true);
@@ -1086,7 +1102,7 @@ export default function App() {
                 t={t}
                 lang={lang}
                 translateSession={trSession}
-                onRequestSignIn={() => handleGoogleLogin(false)}
+                onRequestSignIn={() => setShowAuthModal(true)}
                 onJoinLeague={() => setActiveTab('leagues')}
                 onBackToMyLeague={
                   isInspectingExternal && myActiveLeague
@@ -1250,7 +1266,7 @@ export default function App() {
                 inspectedLeagueId={inspectedLeague?.id ?? null}
                 activeYear={year}
                 t={t}
-                onRequestSignIn={() => handleGoogleLogin(false)}
+                onRequestSignIn={() => setShowAuthModal(true)}
                 onSelectLeague={(id) => {
                   setInspectedLeagueId(null);
                   setMyActiveLeagueId(id);

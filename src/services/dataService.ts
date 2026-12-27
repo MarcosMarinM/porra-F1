@@ -1,5 +1,9 @@
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -83,6 +87,7 @@ function loadDemoState(): DemoState {
               email: legacy.email,
               displayName: legacy.displayName,
               photoURL: legacy.photoURL ?? null,
+              emailVerified: true,
             }
           : null;
       }
@@ -122,6 +127,60 @@ export interface AuthSession {
   email: string;
   displayName: string;
   photoURL: string | null;
+  emailVerified: boolean;
+}
+
+function deriveDisplayName(email?: string | null, displayName?: string | null): string {
+  const trimmed = displayName?.trim();
+  if (trimmed) return trimmed;
+  const local = (email || '').split('@')[0]?.trim();
+  if (local) {
+    const pretty = local
+      .replace(/[._+-]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+      .join(' ')
+      .slice(0, 40);
+    if (pretty) return pretty;
+  }
+  return 'Piloto F1';
+}
+
+function applyAuthLanguage(lang?: string): void {
+  if (!auth || !lang) return;
+  const supported: Record<string, string> = {
+    es: 'es',
+    ca: 'ca',
+    ext: 'es',
+    en: 'en',
+    it: 'it',
+  };
+  auth.languageCode = supported[lang] ?? 'es';
+}
+
+function mapFirebaseAuthError(err: unknown, t: TranslateFn): Error {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return new Error(t('auth_err_invalid_credentials'));
+    case 'auth/email-already-in-use':
+      return new Error(t('auth_err_email_in_use'));
+    case 'auth/invalid-email':
+      return new Error(t('auth_err_invalid_email'));
+    case 'auth/weak-password':
+      return new Error(t('auth_err_weak_password'));
+    case 'auth/too-many-requests':
+      return new Error(t('auth_err_too_many_requests'));
+    case 'auth/network-request-failed':
+      return new Error(t('auth_err_network'));
+    case 'auth/operation-not-allowed':
+      return new Error(t('auth_err_not_enabled'));
+    default:
+      return new Error(t('auth_err_generic'));
+  }
 }
 
 export function subscribeAuth(callback: (user: AuthSession | null) => void): () => void {
@@ -133,8 +192,9 @@ export function subscribeAuth(callback: (user: AuthSession | null) => void): () 
         callback({
           uid: fbUser.uid,
           email: fbUser.email || '',
-          displayName: fbUser.displayName || 'Piloto F1',
+          displayName: deriveDisplayName(fbUser.email, fbUser.displayName),
           photoURL: fbUser.photoURL || null,
+          emailVerified: Boolean(fbUser.emailVerified),
         });
       }
     });
@@ -152,23 +212,30 @@ export function subscribeAuth(callback: (user: AuthSession | null) => void): () 
   };
 }
 
-export async function signInWithGoogle(demoNewUser = false): Promise<AuthSession | null> {
+export async function signInWithGoogle(
+  demoNewUser = false,
+  t?: TranslateFn
+): Promise<AuthSession | null> {
   if (isFirebaseConfigured && auth && googleProvider) {
     try {
       const res = await signInWithPopup(auth, googleProvider);
       return {
         uid: res.user.uid,
         email: res.user.email || '',
-        displayName: res.user.displayName || 'Piloto F1',
+        displayName: deriveDisplayName(res.user.email, res.user.displayName),
         photoURL: res.user.photoURL || null,
+        emailVerified: Boolean(res.user.emailVerified),
       };
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return null;
+      }
       if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
         await signInWithRedirect(auth, googleProvider);
         return null;
       }
-      throw err;
+      throw t ? mapFirebaseAuthError(err, t) : err;
     }
   }
 
@@ -180,6 +247,7 @@ export async function signInWithGoogle(demoNewUser = false): Promise<AuthSession
       email: 'nuevo.piloto@gmail.com',
       displayName: 'Nuevo Piloto',
       photoURL: null,
+      emailVerified: true,
     };
     st.currentAuth = session;
     saveDemoState(st);
@@ -192,11 +260,134 @@ export async function signInWithGoogle(demoNewUser = false): Promise<AuthSession
     email: u.email,
     displayName: u.displayName,
     photoURL: u.photoURL ?? null,
+    emailVerified: true,
   };
   st.currentAuth = session;
   saveDemoState(st);
   notifyDemo();
   return session;
+}
+
+export async function signInWithEmail(
+  rawEmail: string,
+  password: string,
+  t: TranslateFn
+): Promise<AuthSession> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email || !email.includes('@')) {
+    throw new Error(t('auth_err_invalid_email'));
+  }
+  if (!password) {
+    throw new Error(t('auth_err_invalid_credentials'));
+  }
+
+  if (isFirebaseConfigured && auth) {
+    try {
+      const res = await signInWithEmailAndPassword(auth, email, password);
+      return {
+        uid: res.user.uid,
+        email: res.user.email || email,
+        displayName: deriveDisplayName(res.user.email || email, res.user.displayName),
+        photoURL: res.user.photoURL || null,
+        emailVerified: Boolean(res.user.emailVerified),
+      };
+    } catch (err: unknown) {
+      throw mapFirebaseAuthError(err, t);
+    }
+  }
+
+  // Demo mode email sign-in
+  const st = loadDemoState();
+  const matched = Object.values(st.users).find((u) => u.email.trim().toLowerCase() === email);
+  if (!matched) {
+    throw new Error(t('auth_err_invalid_credentials'));
+  }
+  const session: AuthSession = {
+    uid: matched.uid,
+    email: matched.email,
+    displayName: matched.displayName,
+    photoURL: matched.photoURL ?? null,
+    emailVerified: true,
+  };
+  st.currentAuth = session;
+  saveDemoState(st);
+  notifyDemo();
+  return session;
+}
+
+export async function signUpWithEmail(
+  rawEmail: string,
+  password: string,
+  lang: string,
+  t: TranslateFn
+): Promise<AuthSession> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error(t('auth_err_invalid_email'));
+  }
+  if (password.length < 6) {
+    throw new Error(t('auth_err_weak_password'));
+  }
+
+  if (isFirebaseConfigured && auth) {
+    try {
+      applyAuthLanguage(lang);
+      const res = await createUserWithEmailAndPassword(auth, email, password);
+      // Best-effort non-blocking verification email (does not block onboarding or play)
+      sendEmailVerification(res.user).catch(() => {});
+      return {
+        uid: res.user.uid,
+        email: res.user.email || email,
+        displayName: deriveDisplayName(res.user.email || email, res.user.displayName),
+        photoURL: res.user.photoURL || null,
+        emailVerified: Boolean(res.user.emailVerified),
+      };
+    } catch (err: unknown) {
+      throw mapFirebaseAuthError(err, t);
+    }
+  }
+
+  // Demo mode email sign-up
+  const st = loadDemoState();
+  const exists = Object.values(st.users).some((u) => u.email.trim().toLowerCase() === email);
+  if (exists) {
+    throw new Error(t('auth_err_email_in_use'));
+  }
+  const session: AuthSession = {
+    uid: `demo_email_${Date.now()}`,
+    email,
+    displayName: deriveDisplayName(email, null),
+    photoURL: null,
+    emailVerified: false,
+  };
+  st.currentAuth = session;
+  saveDemoState(st);
+  notifyDemo();
+  return session;
+}
+
+export async function requestPasswordReset(
+  rawEmail: string,
+  lang: string,
+  t: TranslateFn
+): Promise<void> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error(t('auth_err_invalid_email'));
+  }
+
+  if (isFirebaseConfigured && auth) {
+    try {
+      applyAuthLanguage(lang);
+      await sendPasswordResetEmail(auth, email);
+      return;
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      // Mirror Firebase email-enumeration protection cleanly
+      if (code === 'auth/user-not-found') return;
+      throw mapFirebaseAuthError(err, t);
+    }
+  }
 }
 
 export async function signOutUser(): Promise<void> {
@@ -210,7 +401,10 @@ export async function signOutUser(): Promise<void> {
   notifyDemo();
 }
 
-export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+export async function getUserProfile(
+  uid: string,
+  emailVerified = true
+): Promise<UserProfile | null> {
   if (isFirebaseConfigured && db) {
     try {
       const snap = await getDoc(doc(db, 'users', uid));
@@ -230,7 +424,9 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
         accentColor: data.accentColor || PILOT_ACCENT_PRESETS[0],
         createdAt: data.createdAt || new Date().toISOString(),
         updatedAt: data.updatedAt || new Date().toISOString(),
-        isSuperAdmin: Boolean(data.isSuperAdmin) || isEmailSuperAdmin(data.email),
+        isSuperAdmin:
+          emailVerified &&
+          (Boolean(data.isSuperAdmin) || isEmailSuperAdmin(data.email)),
       };
     } catch (err) {
       console.warn('getUserProfile error:', err);
@@ -269,6 +465,7 @@ export async function saveUserProfile(
     throw new Error(t('profile_code_invalid'));
   }
   const now = new Date().toISOString();
+  const verifiedForAdmin = isFirebaseConfigured ? Boolean(auth?.currentUser?.emailVerified) : true;
   const full: UserProfile = {
     ...profile,
     pilotCode: code,
@@ -276,7 +473,7 @@ export async function saveUserProfile(
     accentColor: profile.accentColor || PILOT_ACCENT_PRESETS[0],
     createdAt: profile.createdAt || now,
     updatedAt: now,
-    isSuperAdmin: isEmailSuperAdmin(profile.email) || Boolean(profile.isSuperAdmin),
+    isSuperAdmin: verifiedForAdmin && (isEmailSuperAdmin(profile.email) || Boolean(profile.isSuperAdmin)),
   };
 
   if (isFirebaseConfigured && db) {

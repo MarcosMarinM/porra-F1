@@ -6,6 +6,8 @@ rules_version = '2';
 //
 // Collection: config/{docId}
 //   Global app configuration (superAdminEmails) and private translations.
+//   Super-Admin privilege requires a verified email (request.auth.token.email_verified == true)
+//   in config/app.superAdminEmails, preventing unverified Email/Password spoofing.
 //
 // Collection: seasons/{year}
 //   Calendar, drivers, official results, overrides, and sessionLocks map.
@@ -141,7 +143,10 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return isSignedIn()
-        && request.auth.token.email != null
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/config/app)
         && get(/databases/$(database)/documents/config/app).data.superAdminEmails is list
         && request.auth.token.email in get(/databases/$(database)/documents/config/app).data.superAdminEmails;
@@ -334,7 +339,7 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // --- USER PROFILES (Google Auth + globally unique 3-letter uppercase pilot code) ---
+    // --- USER PROFILES (Google & Email/Password Auth + globally unique 3-letter uppercase pilot code) ---
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
 
